@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.0.2 (2026-11-28)
+
+### Fixed
+- Crash on tapping Camera Scan: creating the ML Kit scanner client throws (for example
+  `IllegalStateException: MlKitContext has not been initialized`) instead of failing its task, and
+  that call was unguarded on the main thread. It is now guarded, and ML Kit is also initialised at
+  app start. Phones the scanner rejects (no Play services, under about 1.7 GB RAM) get a message
+  pointing to Import Gallery.
+- Crash report dialog did not appear after a crash: Android restores the screen with saved state,
+  and the check ran only without it. The report is now offered on every launch until shared or
+  dismissed.
+- Concurrent first run copies of the bundled OCR models could collide; the copy is now serialised.
+
+### Changed
+- App icon and header logo: the Shunno ring inside scanner viewfinder corners.
+
 ## 3.0.1 (2026-11-27)
 
 Stability release after a crash report from a device (no log available).

@@ -13,6 +13,7 @@ import java.util.Locale
 
 /**
  * Local crash recorder. Nothing leaves the device unless the user taps Share on the report dialog.
+ * The report is offered on every launch until the user shares or dismisses it.
  *
  * Java and Kotlin crashes: the default uncaught exception handler writes the stack trace to
  * filesDir/last_crash.txt, then hands over to the platform handler (the process still stops).
@@ -42,16 +43,20 @@ object CrashLog {
         }
     }
 
-    /** Returns the report of the previous abnormal exit, once, or null. */
-    fun takePending(context: Context): String? {
+    /**
+     * The report of the last abnormal exit, or null. It stays available until [clear] is called
+     * (the user shared or dismissed it), so a second crash before then cannot hide it.
+     */
+    fun pending(context: Context): String? {
         val file = File(context.filesDir, FILE)
-        val javaCrash = if (file.isFile) runCatching { file.readText() }.getOrNull().also { file.delete() } else null
-        val exit = lastAbnormalExit(context)
-        return when {
-            javaCrash != null -> javaCrash
-            exit != null -> exit
-            else -> null
-        }
+        // A new system recorded exit (native crash, ANR, low memory kill) is saved to the same file,
+        // unless a Java crash report is already waiting: that one has the more useful stack trace.
+        lastAbnormalExit(context)?.let { report -> if (!file.isFile) runCatching { file.writeText(report) } }
+        return if (file.isFile) runCatching { file.readText() }.getOrNull() else null
+    }
+
+    fun clear(context: Context) {
+        File(context.filesDir, FILE).delete()
     }
 
     private fun lastAbnormalExit(context: Context): String? {

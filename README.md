@@ -8,8 +8,8 @@ with an iOS (Cupertino) visual style, no UI framework, no ads, no accounts.
 ### [**Download ShunnoScan.apk**](https://github.com/asanaim/ShunnoScan/raw/main/download/ShunnoScan.apk)
 
 Tap the link on an Android phone, open the downloaded file and allow "Install unknown apps" when
-asked. No GitHub account needed. Android 7.0+ · 64-bit ARM · 6.4 MB · free · version 3.0.1.
-SHA-256 `6f5c6ac839355b82c66687f94de18e98a542120f9eedc3eaef4057e0ef391dc7`, signed by
+asked. No GitHub account needed. Android 7.0+ · 64-bit ARM · 6.4 MB · free · version 3.0.2.
+SHA-256 `4ee4ae523b7b63e124cc1fda27625f2cc79edd06e4d5f1fabf7b832396689d15`, signed by
 CN=Sayed Naim (certificate SHA-256 `b320d63d…bc97c3ab0`).
 
 > If the app ever closes unexpectedly, open it again and tap **Share Report**; send the report via

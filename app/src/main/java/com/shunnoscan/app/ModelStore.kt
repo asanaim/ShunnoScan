@@ -18,7 +18,7 @@ class ModelStore(private val context: Context) {
 
     /** Copies the bundled eng + ben models out of the APK once (Tesseract needs real files). */
     @Throws(IOException::class)
-    fun ensureBundled() {
+    fun ensureBundled() = synchronized(INSTALL_LOCK) {
         for ((name, size) in OcrScript.BUNDLED) {
             val target = File(dir, name)
             if (target.isFile && target.length() == size) continue
@@ -83,5 +83,10 @@ class ModelStore(private val context: Context) {
             conn.disconnect()
             tmp.delete()
         }
+    }
+
+    private companion object {
+        /** One lock for all instances: they share the same directory. */
+        val INSTALL_LOCK = Any()
     }
 }

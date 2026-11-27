@@ -30,6 +30,7 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanner
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
@@ -63,30 +64,36 @@ class MainActivity : Activity(), ScanEngine.Listener {
     private var languageSignature = ""
     private var languageSheet: LanguageSheet? = null
 
-    private val scanner by lazy {
-        GmsDocumentScanning.getClient(
-            GmsDocumentScannerOptions.Builder()
-                .setGalleryImportAllowed(true)
-                .setPageLimit(100)
-                .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-                .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
-                .build(),
-        )
-    }
+    // Created on first tap, not at screen creation, and guarded: building the client throws
+    // (for example IllegalStateException when ML Kit is not initialised) instead of failing its task.
+    private var scanner: GmsDocumentScanner? = null
+
+    private fun scannerClient(): GmsDocumentScanner = scanner ?: GmsDocumentScanning.getClient(
+        GmsDocumentScannerOptions.Builder()
+            .setGalleryImportAllowed(true)
+            .setPageLimit(100)
+            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+            .build(),
+    ).also { scanner = it }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(buildLayout())
         applyEdgeToEdge()
-        if (savedInstanceState == null) CrashLog.takePending(this)?.let(::showCrashReport)
+        CrashLog.pending(this)?.let(::showCrashReport)
     }
 
     private fun showCrashReport(report: String) {
         AlertDialog.Builder(this)
             .setTitle("Shunno Scan stopped last time")
             .setMessage("A report was saved on this device. Share it with the developer to help fix the problem. It contains the error and device model, no scans or text.")
-            .setPositiveButton("Share Report") { _, _ -> shareText(report, "Share Crash Report") }
-            .setNegativeButton("Dismiss", null)
+            .setPositiveButton("Share Report") { _, _ ->
+                CrashLog.clear(this)
+                shareText(report, "Share Crash Report")
+            }
+            .setNegativeButton("Dismiss") { _, _ -> CrashLog.clear(this) }
+            .setCancelable(false)
             .show()
     }
 
@@ -289,15 +296,22 @@ class MainActivity : Activity(), ScanEngine.Listener {
     // Actions
 
     private fun startScan() {
-        scanner.getStartScanIntent(this)
-            .addOnSuccessListener { sender ->
-                try {
-                    startIntentSenderForResult(sender, REQ_SCAN, null, 0, 0, 0)
-                } catch (e: Exception) {
-                    toast("Scanner unavailable: ${e.message}")
-                }
+        val task = try {
+            scannerClient().getStartScanIntent(this)
+        } catch (e: Throwable) {
+            toast("Scanner unavailable: ${e.message ?: e.javaClass.simpleName}")
+            return
+        }
+        task.addOnSuccessListener { sender ->
+            try {
+                startIntentSenderForResult(sender, REQ_SCAN, null, 0, 0, 0)
+            } catch (e: Throwable) {
+                toast("Scanner unavailable: ${e.message ?: e.javaClass.simpleName}")
             }
-            .addOnFailureListener { e -> toast("Scanner unavailable: ${e.localizedMessage}") }
+        }.addOnFailureListener { e ->
+            // ML Kit refuses devices under about 1.7 GB RAM and devices without Play services.
+            toast("Camera scanner unavailable on this phone: ${e.localizedMessage}. Use Import Gallery.")
+        }
     }
 
     private fun pickImages() {
@@ -323,7 +337,9 @@ class MainActivity : Activity(), ScanEngine.Listener {
         if (resultCode != RESULT_OK) return
         when (requestCode) {
             REQ_SCAN -> {
-                val pages = GmsDocumentScanningResult.fromActivityResultIntent(data)?.pages.orEmpty().map { it.imageUri }
+                val pages = runCatching {
+                    GmsDocumentScanningResult.fromActivityResultIntent(data)?.pages.orEmpty().map { it.imageUri }
+                }.getOrDefault(emptyList())
                 engine.submit(pages)
             }
             REQ_PICK -> {

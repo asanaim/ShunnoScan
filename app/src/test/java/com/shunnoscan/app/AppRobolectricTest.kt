@@ -97,6 +97,8 @@ class AppRobolectricTest {
     fun bundledModelsAreInstalledAndLibraryPersists() {
         waitForEngine()
         val ctx = RuntimeEnvironment.getApplication()
+        // ScanEngine is process wide and may have initialised against an earlier test's app instance.
+        ModelStore(ctx).ensureBundled()
         val tess = File(ctx.filesDir, "tessdata")
         assertEquals(4_113_088L, File(tess, "eng.traineddata").length())
         assertEquals(855_841L, File(tess, "ben.traineddata").length())
@@ -135,17 +137,26 @@ class AppRobolectricTest {
         assertTrue(runCatching { provider.openFile(ok, "rw") }.exceptionOrNull() is SecurityException)
     }
     @Test
-    fun crashRecorderKeepsTraceForNextLaunchOnce() {
+    fun crashRecorderKeepsTraceUntilHandled() {
         val ctx = RuntimeEnvironment.getApplication()
         var delegated = false
         Thread.setDefaultUncaughtExceptionHandler { _, _ -> delegated = true }
         CrashLog.install(ctx)
         Thread.getDefaultUncaughtExceptionHandler()!!.uncaughtException(Thread.currentThread(), IllegalStateException("boom"))
         assertTrue(delegated)
-        val report = CrashLog.takePending(ctx)!!
+        val report = CrashLog.pending(ctx)!!
         assertTrue(report.contains("IllegalStateException: boom"))
         assertTrue(report.contains("Shunno Scan"))
-        assertEquals(null, CrashLog.takePending(ctx))
+        // Still offered when the screen is restored with saved state after the crash.
+        val restored = Robolectric.buildActivity(MainActivity::class.java).setup(android.os.Bundle()).get()
+        shadowOf(Looper.getMainLooper()).idle()
+        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        assertTrue(dialog != null && dialog.isShowing)
+        assertEquals(report, CrashLog.pending(ctx))
+        dialog!!.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(null, CrashLog.pending(ctx))
+        restored.finish()
     }
 
     @Test
@@ -169,5 +180,45 @@ class AppRobolectricTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(null, uncaught)
         assertEquals(before, ScanEngine.docs.size)
+    }
+    @Test
+    fun cameraScanTapNeverCrashes() {
+        waitForEngine()
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        var uncaught: Throwable? = null
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught = e }
+        val button = findText(activity.window.decorView, "Camera Scan")!!
+        repeat(2) {
+            button.performClick()
+            repeat(50) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(10) }
+        }
+        assertEquals(null, uncaught)
+        // No Play services on the JVM: the scanner reports itself unavailable instead of crashing.
+        assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast().contains("unavailable"))
+    }
+
+    private fun findText(v: View, text: String): View? {
+        if (v is android.widget.TextView && v.text.toString() == text) return v
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) findText(v.getChildAt(i), text)?.let { return it }
+        return null
+    }
+
+    @Test
+    fun launcherIconRenders() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val size = 432
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val path = android.graphics.Path().apply { addCircle(size / 2f, size / 2f, size / 2f * 66f / 72f, android.graphics.Path.Direction.CW) }
+        c.clipPath(path)
+        for (id in listOf(R.drawable.ic_launcher_background, R.drawable.ic_launcher_foreground)) {
+            ctx.getDrawable(id)!!.apply { setBounds(-size / 4, -size / 4, size + size / 4, size + size / 4) }.draw(c)
+        }
+        val logo = Bitmap.createBitmap(240, 240, Bitmap.Config.ARGB_8888)
+        ctx.getDrawable(R.drawable.logo)!!.apply { setBounds(0, 0, 240, 240) }.draw(Canvas(logo))
+        val dir = File("build/screenshots").apply { mkdirs() }
+        File(dir, "icon_round.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(dir, "logo.png").outputStream().use { logo.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue(bmp.getPixel(size / 2, size / 2) != 0)
     }
 }
