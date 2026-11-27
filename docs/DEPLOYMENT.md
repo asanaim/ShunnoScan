@@ -32,7 +32,7 @@ with `ShunnoScan.apk`, so this link always serves the newest build:
 
 The README and landing page link to a copy committed in the repository instead,
 `download/ShunnoScan.apk`, served at
-`https://github.com/asanaim/ShunnoScan/raw/main/download/ShunnoScan.apk`. To update it, build the
+`https://raw.githubusercontent.com/asanaim/ShunnoScan/main/download/ShunnoScan.apk`. To update it, build the
 signed release, copy `app/build/outputs/apk/release/app-release.apk` to `download/ShunnoScan.apk`,
 update the version, size and SHA-256 in the README, and push. Keep exactly one APK in `download/`:
 each pushed APK stays in Git history permanently.

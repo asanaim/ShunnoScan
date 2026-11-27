@@ -5,7 +5,7 @@ with an iOS (Cupertino) visual style, no UI framework, no ads, no accounts.
 
 ## ⬇️ Download (one click)
 
-### [**Download ShunnoScan.apk**](https://github.com/asanaim/ShunnoScan/raw/main/download/ShunnoScan.apk)
+### [**Download ShunnoScan.apk**](https://raw.githubusercontent.com/asanaim/ShunnoScan/main/download/ShunnoScan.apk)
 
 Tap the link on an Android phone, open the downloaded file and allow "Install unknown apps" when
 asked. No GitHub account needed. Android 7.0+ · 64-bit ARM · 6.4 MB · free · version 3.0.2.
