@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      # Actions are pinned to commits (Node 24 releases) so a moved tag cannot change what runs.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle (wrapper checksum validated)
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
+
+      - name: Install Android platform 37.2
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0"
+
+      - name: Fetch bundled OCR models (SHA-256 verified)
+        run: ./scripts/fetch-tessdata.sh
+
+      - name: Install PDF validators for the PDF test
+        run: sudo apt-get install -y --no-install-recommends poppler-utils qpdf
+
+      - name: Lint
+        run: ./gradlew lintDebug
+
+      - name: Unit, PDF and Robolectric UI tests
+        run: ./gradlew testDebugUnitTest
+
+      - name: Build debug, preview and release
+        run: ./gradlew assembleDebug assemblePreview assembleRelease
+
+      - name: Release APK size budget (8 MB)
+        run: |
+          size=$(stat -c %s app/build/outputs/apk/release/*.apk)
+          echo "Release APK: $size bytes"
+          test "$size" -lt 8388608
+
+      - name: Upload APKs and reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shunno-scan-build
+          path: |
+            app/build/outputs/apk/
+            app/build/reports/
+            app/build/test-results/
+            app/build/screenshots/
+          retention-days: 14

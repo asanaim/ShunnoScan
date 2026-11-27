@@ -1,0 +1,17 @@
+[versions]
+agp = "9.5.2"
+docscanner = "16.0.0"
+textrecognition = "19.0.2"
+tesseract = "4.9.0"
+junit = "4.13.2"
+robolectric = "4.18.1"
+
+[libraries]
+mlkit-document-scanner = { group = "com.google.android.gms", name = "play-services-mlkit-document-scanner", version.ref = "docscanner" }
+mlkit-text-recognition = { group = "com.google.android.gms", name = "play-services-mlkit-text-recognition", version.ref = "textrecognition" }
+tesseract-openmp = { group = "cz.adaptech.tesseract4android", name = "tesseract4android-openmp", version.ref = "tesseract" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }

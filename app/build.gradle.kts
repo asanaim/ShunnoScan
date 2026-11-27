@@ -1,21 +1,51 @@
+import java.util.Properties
+
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    alias(libs.plugins.android.application)
 }
 
 android {
-    namespace = "com.lumascan.app"
-    compileSdk = 34
+    namespace = "com.shunnoscan.app"
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
+        // Unchanged from v2.x so existing installs upgrade in place and keep their library.
         applicationId = "com.shunnoscan.app"
         minSdk = 24
-        targetSdk = 34
-        versionCode = 6
-        versionName = "2.1.0"
+        targetSdk = 36
+        versionCode = 7
+        versionName = "3.0.0"
+        // Tesseract4Android ships arm64-v8a, armeabi-v7a, x86 and x86_64; 64-bit ARM covers
+        // current phones. Remove the filter to support older 32-bit devices (APK grows ~4 MB).
+        ndk { abiFilters += listOf("arm64-v8a") }
+    }
 
-        ndk {
-            abiFilters += listOf("arm64-v8a")
+    buildFeatures {
+        buildConfig = true
+    }
+
+    // The UI is English; keep library strings (Play services prompts) for English and Bangla only.
+    androidResources {
+        localeFilters += listOf("en", "bn")
+    }
+
+    // Release signing comes from environment variables or an untracked keystore.properties;
+    // without them the release APK is built unsigned. See docs/DEPLOYMENT.md.
+    val keystoreProps = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { f ->
+        Properties().apply { f.inputStream().use { load(it) } }
+    }
+    fun signingValue(key: String, env: String): String? = System.getenv(env) ?: keystoreProps?.getProperty(key)
+    val storePath = signingValue("storeFile", "SHUNNO_KEYSTORE")
+    signingConfigs {
+        if (storePath != null) {
+            create("release") {
+                storeFile = file(storePath)
+                storePassword = signingValue("storePassword", "SHUNNO_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "SHUNNO_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "SHUNNO_KEY_PASSWORD")
+            }
         }
     }
 
@@ -23,45 +53,65 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
+        }
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
+        // Same shrunk code and size as release, signed with the local debug key so testers can
+        // install it without the release keystore. Separate app id: it installs beside release.
+        create("preview") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            matchingFallbacks += listOf("release")
         }
     }
 
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+    packaging {
+        // Compressed native libraries: smaller download, extracted once at install time.
+        jniLibs.useLegacyPackaging = true
+        dex.useLegacyPackaging = true
+        resources.excludes += setOf("/META-INF/**", "kotlin/**", "DebugProbesKt.bin", "kotlin-tooling-metadata.json")
     }
-    kotlinOptions {
-        jvmTarget = "17"
+
+    lint {
+        abortOnError = true
+        checkReleaseBuilds = true
+        warningsAsErrors = false
+        disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
     }
-    buildFeatures {
-        compose = true
-    }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
+
+    testOptions {
+        unitTests.isReturnDefaultValues = false
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
+kotlin { jvmToolchain(21) }
+
+// The bundled Tesseract models are not committed (see .gitignore); fail early with a clear message.
+val checkTessdata by tasks.registering {
+    val dir = layout.projectDirectory.dir("src/main/assets/tessdata")
+    doLast {
+        val missing = listOf("eng.traineddata", "ben.traineddata").filter { !dir.file(it).asFile.isFile }
+        if (missing.isNotEmpty()) {
+            throw GradleException("Missing bundled OCR models $missing. Run: ./scripts/fetch-tessdata.sh")
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(checkTessdata) }
+
 dependencies {
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
-    implementation("androidx.activity:activity-compose:1.9.1")
-    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.material3:material3")
-
-    // ML Kit Document Scanner
-    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
-
-    // Default Bundled Offline ML Kit v2 Latin/English Recognizer
-    implementation("com.google.mlkit:text-recognition:16.0.1")
-
-    // Multi-Threaded OpenMP Tesseract 5 Engine (Default Bangla+English & On-Demand Devanagari/Chinese/Japanese/Korean)
-    implementation("cz.adaptech.tesseract4android:tesseract4android-openmp:4.9.0")
-
-    // Coroutines for parallel multi-core OCR & on-demand model downloads
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // Deliberately minimal: no AndroidX UI, Compose or coroutines. The interface is plain
+    // platform Views; these three libraries provide scanning and OCR only.
+    implementation(libs.mlkit.document.scanner)
+    implementation(libs.mlkit.text.recognition)
+    implementation(libs.tesseract.openmp)
+    testImplementation(libs.junit)
+    // JVM Android runtime for Activity, provider and database tests (test only, not packaged).
+    testImplementation(libs.robolectric)
 }

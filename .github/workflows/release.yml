@@ -1,0 +1,71 @@
+name: Release
+
+# Publishes ShunnoScan.apk to the "latest" GitHub release (the 1-click download link).
+# Runs only when started by hand from the Actions tab, and only with a release signing key,
+# because every update must be signed with the same key as the installed app.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HAS_KEY: ${{ secrets.SHUNNO_KEYSTORE_BASE64 != '' }}
+    steps:
+      - name: Require signing secrets
+        if: env.HAS_KEY != 'true'
+        run: |
+          echo "::error::Add SHUNNO_KEYSTORE_BASE64, SHUNNO_KEYSTORE_PASSWORD, SHUNNO_KEY_ALIAS and SHUNNO_KEY_PASSWORD secrets (docs/DEPLOYMENT.md)."
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
+
+      - name: Install Android platform 37.2
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0"
+
+      - name: Fetch bundled OCR models
+        run: ./scripts/fetch-tessdata.sh
+
+      - name: Build signed release
+        env:
+          KEYSTORE_B64: ${{ secrets.SHUNNO_KEYSTORE_BASE64 }}
+          SHUNNO_KEYSTORE_PASSWORD: ${{ secrets.SHUNNO_KEYSTORE_PASSWORD }}
+          SHUNNO_KEY_ALIAS: ${{ secrets.SHUNNO_KEY_ALIAS }}
+          SHUNNO_KEY_PASSWORD: ${{ secrets.SHUNNO_KEY_PASSWORD }}
+        run: |
+          export SHUNNO_KEYSTORE="$RUNNER_TEMP/release.jks"
+          echo "$KEYSTORE_B64" | base64 -d > "$SHUNNO_KEYSTORE"
+          ./gradlew testDebugUnitTest assembleRelease
+          rm -f "$SHUNNO_KEYSTORE"
+          cp app/build/outputs/apk/release/app-release.apk ShunnoScan.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs ShunnoScan.apk
+
+      - name: Publish to the "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          gh release delete latest --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
+          gh release create latest ShunnoScan.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Shunno Scan v$version" \
+            --notes "Direct download for Android 7.0+ (64-bit ARM): https://github.com/$GITHUB_REPOSITORY/releases/latest/download/ShunnoScan.apk"

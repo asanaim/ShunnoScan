@@ -1,98 +1,100 @@
 # Shunno Scan (শূন্য স্ক্যান)
 
-**Shunno Scan** is a fast, lightweight, privacy-first offline document scanner, multi-script Optical Character Recognition (OCR) suite, and searchable PDF generator for Android. Designed with an Apple Cupertino aesthetic as a modern, standalone successor to Microsoft Lens, the name **Shunno** (*শূন্য* — meaning **Zero** / `0`) reflects its core philosophy: **Zero Cloud Uploads**, **Zero Ads or Tracking**, **Zero Subscriptions**, and **Zero Bloat**.
+Offline document scanner, multi-script OCR and searchable PDF maker for Android. Platform Views
+with an iOS (Cupertino) visual style, no UI framework, no ads, no accounts.
 
----
+**Download:** [ShunnoScan.apk](https://github.com/asanaim/ShunnoScan/releases/latest/download/ShunnoScan.apk) ·
+[web page](https://asanaim.github.io/ShunnoScan/) · Android 7.0+ · 64-bit ARM · about 6.7 MB
 
-## 📲 1-Click Direct Download (For Non-IT Users)
+## Features
 
-Anyone on an Android phone (Android 7.0+ / 64-bit ARM) can download and install **Shunno Scan** with a single tap—no GitHub account or technical setup required:
+| Feature | Behaviour |
+|---|---|
+| Camera scan | Google ML Kit document scanner: edge detection, perspective correction, cleanup filters, up to 100 pages, gallery import inside the scanner |
+| Gallery import | Up to 50 photos through the system photo picker (EXIF rotation applied) |
+| Searchable PDF | Each page is the scanned JPEG with an invisible, exactly positioned Unicode text layer; search, select and copy work in Acrobat, Chrome, Google Drive, Preview |
+| OCR languages | Built in: **English**, **Bangla + English**. Download on demand (SHA-256 verified): **Devanagari, Chinese, Japanese, Korean** (each + English). Remove from the language sheet or by long-pressing a chip |
+| Smart file names | Named after the first heading of page 1, keeping Bangla vowel signs and hasanta (`বাংলাদেশ_কৃষি_ব্যাংক_9445.pdf`) |
+| ID card 2-in-1 | Front and back stitched onto one A4 page before OCR |
+| Auto-redact PII | Emails, phone numbers, card and ID numbers (ASCII or Bengali digits) are painted black **in the image pixels** and removed from the text layer, `.txt` and `.csv` |
+| Table to CSV | Rows and columns rebuilt from word positions; RFC 4180 CSV |
+| Business card contact | Detected phone and email prefill the Android contact editor |
+| Library and search | All scans and their full OCR text in a local SQLite database; instant search |
+| Exports | PDF, TXT and CSV copies in `Downloads/ShunnoScan` (Android 10+); share sheet for PDF, text and CSV |
+| Appearance | Light and dark, edge to edge, phone and tablet widths |
 
-- **[👉 Download ShunnoScan.apk (Direct 1-Click Install)](https://github.com/asanaim/LumaScan/releases/latest/download/ShunnoScan.apk)**
-- **[🌐 Open Apple-Style Web Download Page](https://asanaim.github.io/LumaScan/)**
+## Technology
 
----
+| Part | Choice | Why |
+|---|---|---|
+| Language | Kotlin (AGP 9 built-in), JDK 21 toolchain | Same toolchain as Shunno Browser for Android |
+| UI | Platform `android.view` / `android.widget`, built in code | No Compose, Material or AndroidX UI libraries in the app's own code |
+| Scanner | `play-services-mlkit-document-scanner` 16.0.0 | Camera, edge detection and cropping run inside Play services; near zero APK cost |
+| English OCR | `play-services-mlkit-text-recognition` 19.0.2 (unbundled) with Tesseract fallback | Model lives in Play services instead of the APK (the bundled ML Kit model was 11 MB of native code) |
+| Multi-script OCR | Tesseract 5 (`tesseract4android-openmp` 4.9.0), `tessdata_fast` models | Only offline engine with Bangla, Devanagari, CJK |
+| PDF | Own streaming writer (`core/SearchablePdf.kt`) | Embeds the JPEG as is (DCTDecode) and writes text with a glyphless Identity-H font, as Tesseract's PDF renderer does. Android's `PdfDocument` re-encodes images losslessly and needs real glyph fonts for Bangla |
+| Storage | `SQLiteOpenHelper` (schema unchanged since v2) | No ORM needed for one table |
 
-## 🎯 What It Does
+Architecture details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-1. **Camera & Gallery Document Scanning:**
-   - Captures single or multi-page documents, whiteboards, receipts, books, and ID cards with automatic edge detection, perspective correction, manual corner adjustment, and glare/shadow removal filters.
-   - Supports batch importing up to 50 existing photos directly from the Android Gallery.
+## Requirements
 
-2. **True Searchable "Sandwich" PDF Generation:**
-   - Produces standard PDF files where every scanned page image is paired with an aligned, invisible selectable text layer.
-   - Allows you to press `Ctrl+F` (or long-press on mobile) in any PDF viewer (Adobe Acrobat, Google Drive PDF Viewer, Chrome, macOS Preview) to search, highlight, and copy individual words directly off the scanned page.
+- Android 7.0 (API 24) or later, 64-bit ARM (`arm64-v8a`).
+- Google Play services for the camera scanner and for ML Kit English OCR. Without it, gallery
+  import and all Tesseract languages (English included) still work.
 
-3. **Hybrid Cupertino Multi-Script Offline OCR:**
-   - **Built-In Default Languages:** **English** and **Bangla + English (`বাংলা + English`)** are bundled inside the app and work 100% offline immediately after installation.
-   - **On-Demand Downloadable & Removable Scripts:** Tapping **`+ Languages`** lets users download **Devanagari (Hindi) + English**, **Chinese + English**, **Japanese + English**, or **Korean + English** directly inside the app when needed.
-   - **Instant Space Recovery:** Users can **long-press** any downloaded language chip on the main bar (or tap **Remove** in the `+ Languages` sheet) to delete the model file from local storage.
+## Build
 
-4. **Unicode-Aware Smart File Naming:**
-   - Automatically inspects the top heading of Page 1 and names the exported `.pdf`, `.txt`, and `.csv` files after the document's actual title (e.g., `বাংলাদেশ_কৃষি_ব্যাংক_9445.pdf` or `Electricity_Bill_1042.pdf`) while preserving Bangla combining vowel signs (`া`, `ি`, `ী`, `ু`, `ূ`, `ৃ`, `ে`, `ৈ`, `ো`, `ৌ`, `ং`, `্`).
+Prerequisites: JDK 21, Android SDK with platform `android-37.2` and build tools 36.0.0
+(`ANDROID_HOME` set or `local.properties` with `sdk.dir`), `curl`, `sha256sum`.
 
-5. **🪪 ID Card 2-in-1 Page Stitcher:**
-   - When toggled on, scanning the Front and Back of a national ID card, passport, or driver's license automatically centers and composites both sides onto a single high-resolution A4 page before running OCR and PDF export.
-
-6. **🔒 Auto-Redact PII (Privacy Sanitizer):**
-   - When toggled on, automatically detects sensitive Personal Identifiable Information (phone numbers, email addresses, and 12-to-15-digit card/ID numbers), paints permanent solid black redaction bars directly onto the page image, and strips those tokens from both the searchable PDF layer and `.txt` output.
-
-7. **📊 Spatial Table-to-CSV Exporter:**
-   - Reconstructs printed tables, invoices, and financial statements into structured `.csv` files that open directly in Microsoft Excel or Google Sheets.
-
-8. **📇 Business Card Contact Extractor:**
-   - Detects phone numbers and email addresses inside scanned cards and provides a one-tap **Save Contact** button that pre-fills the native Android Contacts screen.
-
-9. **Persistent Local Library & Instant Keyword Search:**
-   - Saves all scan metadata and full OCR transcriptions in a local on-device SQLite database (`shunnoscan.db`) so you can search across thousands of historical pages in milliseconds.
-
----
-
-## ⚙️ How It Does It (Technical Architecture)
-
-### 1. The "Shunno / `0`" Visual & UI Architecture
-- **Jetpack Compose Cupertino UI:** Built entirely with declarative Kotlin and Material 3 styled with iOS system colors (`#0A84FF` System Blue, `#30D158` Mint Green, `#FF9F0A` Amber, `#F2F2F7` Grouped Background).
-- **Vector Adaptive Icon (`ic_launcher_foreground.xml`):** Features a sculpted geometric **`0` (Shunno)** capsule-ring acting as an optical scanner lens inside Continuity-style viewfinder brackets, bisected by a `#30D158` laser scan horizon beam and a subtle optical slash glint.
-
-### 2. Dual-Engine Parallel Multi-Core OCR Pipeline (`MainActivity.kt`)
-- **Latin Fast Path:** When `English` is selected, Shunno Scan dispatches page bitmaps concurrently across all CPU cores using Kotlin Coroutines (`coroutineScope { bitmaps.map { async(Dispatchers.Default) { ... } }.awaitAll() }`) powered by Google ML Kit v2 Text Recognition (`com.google.mlkit:text-recognition:16.0.1`).
-- **Multi-Script LSTM Path:** When `Bangla + English` or any downloaded script is selected, Shunno Scan uses a mutex-guarded, memory-cached **Tesseract 5 OpenMP (`TessBaseAPI`)** instance (`cz.adaptech.tesseract4android:tesseract4android-openmp:4.9.0`). By keeping `TessBaseAPI` warm in memory and calling `tess.clear()` between pages instead of re-initializing from flash storage, multi-page Bangla OCR runs up to 3× faster.
-- **Word-Level Bounding Box Extraction:** Both engines extract exact pixel `Rect` coordinates for every recognized word (`Element.boundingBox` in ML Kit and `PageIteratorLevel.RIL_WORD` in Tesseract).
-
-### 3. Searchable "Sandwich" PDF Synthesis & 90% Size Compression (`SearchablePdfGenerator.kt`)
-- **1:1 Coordinate Mapping:** Each page is decoded into a software-allocated `ARGB_8888` `Bitmap` and compressed through an in-memory **85% JPEG byte stream** (`compressBitmapEfficient`). This shrinks 40 MB multi-page raw bitmap PDFs down to **~2 MB** while keeping 300 DPI text edges razor-sharp.
-- **Skia PDF Alpha-1 Text Overlay Trick:** Android's native `android.graphics.pdf.PdfDocument` relies on Google's Skia PDF backend, which automatically strips out text draw calls if `alpha == 0` (`Color.TRANSPARENT`). Shunno Scan sets `invisibleTextPaint.color = Color.argb(1, 0, 0, 0)` (1/255 opacity) and dynamically calculates `invisibleTextPaint.textScaleX = (box.width() / measuredWidth)` so that Skia writes real PDF text operators (`BT ... Tj ET`) aligned to the exact pixel width and baseline of every word on the image—completely invisible to the eye, yet 100% selectable and searchable.
-- **Invisible Embedded App Link:** The direct app download link is written into the invisible Skia PDF text stream at the bottom margin (`Color.argb(1, 0, 0, 0)`), keeping the visual document 100% clean and unbranded while retaining the link inside the PDF data layer.
-
-### 4. Spatial Y/X Clustering for Table-to-CSV (`convertWordsToCsv`)
-- Words on each page are sorted by their vertical centroid (`boundingBox.centerY()`) and grouped into horizontal rows using an adaptive vertical tolerance of `0.6 × wordHeight`.
-- Within each row, words are sorted left-to-right (`boundingBox.left`). Horizontal gaps exceeding `1.3 × wordHeight` trigger a column boundary (`,`), while smaller gaps join words into the same cell, outputting RFC-4180 compliant `.csv` spreadsheets.
-
----
-
-## 🛠️ Project Structure
-
-```text
-ShunnoScan/
-├── .github/workflows/main.yml       # Automated JDK 17 + Gradle 8.7 CI & 1-Click Release Publisher
-├── app/
-│   ├── build.gradle.kts             # arm64-v8a ABI filter, R8 shrinking, ML Kit + Tesseract OpenMP
-│   └── src/main/
-│       ├── AndroidManifest.xml      # Shunno Scan label & FileProvider configuration
-│       ├── java/com/lumascan/app/
-│       │   ├── MainActivity.kt              # Cupertino UI, Parallel OCR, On-Demand Language Manager
-│       │   ├── SearchablePdfGenerator.kt    # Sandwich PDF engine, 2-in-1 A4 Stitcher, CSV & Redactor
-│       │   └── LumaScanDb.kt                # Persistent SQLite history database (shunnoscan.db)
-│       └── res/
-│           ├── drawable/
-│           │   ├── ic_launcher_background.xml  # Apple System Blue gradient + ambient lens ring
-│           │   └── ic_launcher_foreground.xml  # Geometric "0" (Shunno) optical scanner emblem
-│           └── xml/file_paths.xml
-├── docs/index.html                  # Apple-style Web Download Landing Page for Non-IT Users
-├── build.gradle.kts
-├── settings.gradle.kts
-└── README.md
+```bash
+git clone https://github.com/asanaim/ShunnoScan.git
+cd ShunnoScan
+./scripts/fetch-tessdata.sh          # bundled eng + ben models, checksum verified
+./gradlew assembleDebug              # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assemblePreview            # shrunk like release, signed with the debug key
+./gradlew assembleRelease            # needs a signing key, see docs/DEPLOYMENT.md
 ```
 
-## 📄 License
-MIT License
+Install on a connected phone: `adb install -r app/build/outputs/apk/preview/app-preview.apk`.
+
+## Test
+
+```bash
+./gradlew lintDebug testDebugUnitTest
+```
+
+Unit tests cover PII detection, table reconstruction, file naming and the PDF writer (cross
+reference offsets, content stream, and when `qpdf` and `pdftotext` are installed, validation and
+Unicode extraction of Bangla, Latin and Chinese). Robolectric tests render the main screen in light
+and dark mode (`app/build/screenshots/`), check model installation, the database and the file
+provider's path restrictions. Details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## Privacy and security
+
+Scans, OCR text and the library stay on the device; Android backup and device transfer are
+disabled for app data. The only network request the app itself makes is a user initiated language
+download from a pinned `tessdata_fast` commit, verified by size and SHA-256. Google Play services
+(scanner, ML Kit English) is a Google component with its own data practices. See
+[docs/SECURITY.md](docs/SECURITY.md) for the threat model and known limitations.
+
+## Known limitations
+
+- No on-device test run in this release cycle: the camera flow, ML Kit, Tesseract on ARM and
+  MediaStore exports are verified by code review and compilation only (see CHANGELOG).
+- 64-bit ARM only; x86 Chromebooks and 32-bit phones are not supported (remove the ABI filter in
+  `app/build.gradle.kts` to add them, about +4 MB).
+- PII redaction is pattern based: it can miss identifiers OCR misreads and can redact hyphenated
+  dates such as `12-05-2026`.
+- Library entries cannot be deleted from the app (unchanged from v2).
+- Android 7 to 9: copies are not written to Downloads; use Share.
+
+## Contributing
+
+Issues and pull requests are welcome; see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Report
+security problems privately through GitHub security advisories.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Third party components: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

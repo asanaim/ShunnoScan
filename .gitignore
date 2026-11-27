@@ -1,0 +1,27 @@
+# Gradle and build output
+.gradle/
+build/
+.kotlin/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+output-metadata.json
+
+# Bundled OCR models are fetched by scripts/fetch-tessdata.sh (checksum verified)
+app/src/main/assets/tessdata/*.traineddata
+
+# Local configuration (SDK path, signing secrets)
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.p12
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS system colors (light). Dark counterparts in values-night. -->
+<resources>
+  <color name="bg">#FFF2F2F7</color>
+  <color name="card">#FFFFFFFF</color>
+  <color name="fill">#1F767680</color>
+  <color name="label">#FF000000</color>
+  <color name="label2">#993C3C43</color>
+  <color name="separator">#4A3C3C43</color>
+  <color name="bar">#EBF9F9F9</color>
+  <color name="accent">#FF007AFF</color>
+  <color name="green">#FF248A3D</color>
+  <color name="orange">#FFC93400</color>
+  <color name="red">#FFFF3B30</color>
+  <color name="on_accent">#FFFFFFFF</color>
+</resources>

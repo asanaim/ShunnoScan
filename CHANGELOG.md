@@ -1,0 +1,40 @@
+# Changelog
+
+## 3.0.0 (2026-11-27)
+
+Rewrite for size, speed of startup and correctness. All v2.1 features kept.
+
+### Changed
+- UI rebuilt with platform Views (no Jetpack Compose, Material 3, AndroidX UI or coroutines);
+  light and dark appearance, edge to edge.
+- English OCR uses the unbundled ML Kit model from Play services, with bundled Tesseract English
+  as an automatic offline fallback.
+- Own searchable PDF writer: page JPEGs embedded without re-encoding, Unicode text layer through a
+  glyphless font (exact copy and search for Bangla and CJK), A4 sized pages.
+- Pages are decoded (≤ 3000 px), recognised and written one at a time.
+- Native libraries packaged compressed; library strings limited to English and Bangla.
+- App icon: the Shunno Browser mark on a mint to emerald gradient.
+- Release APK 6.7 MB (v2.1 debug APK as uploaded: 33 MB).
+
+### Fixed
+- Auto-redact painted a vector box over an intact image (recoverable) and left PII in the CSV;
+  now pixels are blacked out and CSV, TXT and PDF text are redacted.
+- Card and phone numbers split across OCR words (for example `4111 1111 1111 1111`) and Bengali
+  digits were not detected.
+- Gallery photos were decoded at full resolution all at once (out of memory on large imports) and
+  ignored EXIF rotation on Android 7 to 8.
+- PDFs lived in the cache directory and could disappear; now in app storage.
+- Language downloads had no integrity check; now pinned commit, size and SHA-256.
+- Invisible download URL text on every page polluted search and copy; moved to document info.
+- App data was included in Android cloud backup.
+- Adaptive icon had no fallback for Android 7.x.
+
+### Build
+- AGP 9.5.2, Gradle 9.9.2 wrapper, JDK 21, compile SDK 37.2, target SDK 36.
+- CI on Node 24 action releases pinned by commit; lint, unit, PDF and Robolectric UI tests;
+  8 MB APK budget. Publishing is a separate manual workflow that requires a release key.
+- Removed `tools/patch_original_lens_apk.ps1` and the duplicate `com.vellumscan` sources.
+
+### Not verified
+- No run on a physical device or emulator: camera scanner, ML Kit, Tesseract on ARM, MediaStore
+  exports and share intents are verified by compilation, lint and review only.

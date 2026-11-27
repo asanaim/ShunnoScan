@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="bg">#FF000000</color>
+  <color name="card">#FF1C1C1E</color>
+  <color name="fill">#3D767680</color>
+  <color name="label">#FFFFFFFF</color>
+  <color name="label2">#99EBEBF5</color>
+  <color name="separator">#99545458</color>
+  <color name="bar">#E6161618</color>
+  <color name="accent">#FF0A84FF</color>
+  <color name="green">#FF30D158</color>
+  <color name="orange">#FFFF9F0A</color>
+  <color name="red">#FFFF453A</color>
+  <color name="on_accent">#FFFFFFFF</color>
+</resources>
