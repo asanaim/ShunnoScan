@@ -3,8 +3,16 @@
 Offline document scanner, multi-script OCR and searchable PDF maker for Android. Platform Views
 with an iOS (Cupertino) visual style, no UI framework, no ads, no accounts.
 
-**Download:** [ShunnoScan.apk](https://github.com/asanaim/ShunnoScan/releases/latest/download/ShunnoScan.apk) ·
-[web page](https://asanaim.github.io/ShunnoScan/) · Android 7.0+ · 64-bit ARM · about 6.7 MB
+## ⬇️ Download (one click)
+
+### [**Download ShunnoScan.apk**](https://github.com/asanaim/ShunnoScan/releases/latest/download/ShunnoScan.apk)
+
+Tap the link on an Android phone, open the downloaded file and allow "Install unknown apps" when
+asked. No GitHub account needed. Android 7.0+ · 64-bit ARM · 6.7 MB · free.
+Web page: <https://asanaim.github.io/ShunnoScan/>
+
+> Updating from v2.x: uninstall the old app first (v2 builds were signed with a temporary key).
+> Files in `Downloads/ShunnoScan` are kept; the in-app library is not.
 
 ## Features
 
