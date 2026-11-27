@@ -15,8 +15,8 @@ android {
         applicationId = "com.shunnoscan.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 9
-        versionName = "3.0.2"
+        versionCode = 10
+        versionName = "3.0.3"
         // Tesseract4Android ships arm64-v8a, armeabi-v7a, x86 and x86_64; 64-bit ARM covers
         // current phones. Remove the filter to support older 32-bit devices (APK grows ~4 MB).
         ndk { abiFilters += listOf("arm64-v8a") }

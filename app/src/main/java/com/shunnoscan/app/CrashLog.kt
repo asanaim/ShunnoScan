@@ -91,6 +91,17 @@ object CrashLog {
         }
     }
 
+    /** Report text for a handled error: device header, context line and full stack trace. */
+    fun describe(context: Context, what: String, error: Throwable): String {
+        val sw = StringWriter()
+        PrintWriter(sw).use { pw ->
+            pw.println(header(context))
+            pw.println(what)
+            error.printStackTrace(pw)
+        }
+        return sw.toString()
+    }
+
     private fun header(context: Context): String {
         val version = runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName

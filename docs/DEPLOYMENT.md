@@ -34,7 +34,9 @@ The README and landing page link to a copy committed in the repository instead,
 `download/ShunnoScan.apk`, served at
 `https://raw.githubusercontent.com/asanaim/ShunnoScan/main/download/ShunnoScan.apk`. To update it, build the
 signed release, copy `app/build/outputs/apk/release/app-release.apk` to `download/ShunnoScan.apk`,
-update the version, size and SHA-256 in the README, and push. Keep exactly one APK in `download/`:
+update the version, size and SHA-256 in the README, save
+`app/build/outputs/mapping/release/mapping.txt` gzipped as `download/mapping/ShunnoScan-<version>-mapping.txt.gz`
+(needed to decode stack traces from users: `retrace mapping.txt trace.txt`), and push. Keep exactly one APK in `download/`:
 each pushed APK stays in Git history permanently.
 
 The release workflow never runs on push. CI (`ci.yml`) builds and tests every push and pull request and uploads

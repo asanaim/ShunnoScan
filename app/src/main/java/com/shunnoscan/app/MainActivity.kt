@@ -299,19 +299,32 @@ class MainActivity : Activity(), ScanEngine.Listener {
         val task = try {
             scannerClient().getStartScanIntent(this)
         } catch (e: Throwable) {
-            toast("Scanner unavailable: ${e.message ?: e.javaClass.simpleName}")
+            showScannerError(e)
             return
         }
         task.addOnSuccessListener { sender ->
             try {
                 startIntentSenderForResult(sender, REQ_SCAN, null, 0, 0, 0)
             } catch (e: Throwable) {
-                toast("Scanner unavailable: ${e.message ?: e.javaClass.simpleName}")
+                showScannerError(e)
             }
         }.addOnFailureListener { e ->
             // ML Kit refuses devices under about 1.7 GB RAM and devices without Play services.
             toast("Camera scanner unavailable on this phone: ${e.localizedMessage}. Use Import Gallery.")
         }
+    }
+
+    /** Unexpected scanner failure: explain, offer Import Gallery, and let the user share the details. */
+    private fun showScannerError(e: Throwable) {
+        val details = CrashLog.describe(this, "Camera Scan failed", e)
+        AlertDialog.Builder(this)
+            .setTitle("Camera scanner could not start")
+            .setMessage("${e.javaClass.simpleName}${e.message?.let { ": $it" }.orEmpty()}\n\n" +
+                "You can still use Import Gallery. Sharing the details helps fix this.")
+            .setPositiveButton("Share Details") { _, _ -> shareText(details, "Share Error Details") }
+            .setNeutralButton("Import Gallery") { _, _ -> pickImages() }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun pickImages() {

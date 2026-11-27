@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.0.3 (2026-11-28)
+
+### Fixed
+- Camera Scan failed with "Scanner unavailable: NullPointerException" on a device. ML Kit looks up
+  its internal services by class at runtime; R8 had merged and removed classes in that code. ML
+  Kit, Firebase components and Play services' ML Kit internals are now kept unchanged by R8
+  (+0.2 MB). The unshrunk chain (Camera Scan, ML Kit delegate, Play services scanner request) is
+  covered by a test with simulated Play services.
+
+### Changed
+- An unexpected scanner failure opens a dialog with the error, an Import Gallery shortcut and
+  Share Details (full stack trace) instead of a short toast.
+
 ## 3.0.2 (2026-11-28)
 
 ### Fixed
