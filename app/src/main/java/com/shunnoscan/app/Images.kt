@@ -22,8 +22,8 @@ import kotlin.math.roundToInt
 /** Bitmap decode, compositing and encoding for the scan pipeline. */
 object Images {
 
-    /** Long edge cap for decoded pages: about 300 dpi on A4 and bounded memory per page. */
-    const val MAX_EDGE = 3000
+    /** Long edge cap for decoded pages: A4 at 300 dpi; bounds memory per page (bitmap, Tesseract copy, JPEG). */
+    const val MAX_EDGE = 2480
 
     /** Stitched ID page width: A4 at 300 dpi. */
     private const val A4_WIDTH = 2480

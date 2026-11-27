@@ -11,7 +11,8 @@ app/src/main/java/com/shunnoscan/app/
 │   ├── Pii.kt             Email, phone, card and ID detection; text and word redaction
 │   ├── Naming.kt          Unicode aware file names from the first heading
 │   └── SearchablePdf.kt   Streaming searchable PDF writer
-├── ShunnoApp.kt           Application: starts ScanEngine, releases Tesseract on memory trim
+├── ShunnoApp.kt           Application: starts CrashLog and ScanEngine, releases Tesseract on memory trim
+├── CrashLog.kt            Local crash and abnormal exit report, shared only by the user
 ├── ScanEngine.kt          App state, job queue, scan pipeline, language downloads
 ├── Ocr.kt                 ML Kit (English) and Tesseract engines
 ├── Images.kt              Decode with downsampling and EXIF, ID stitching, pixel redaction, JPEG
@@ -31,7 +32,7 @@ Gallery (photo picker)        ─┴─> ScanEngine.submit(uris)  [main thread: 
                                      │
                                      ▼  single "scan" worker thread, one job at a time
                          for each image (or stitched front+back):
-                           Images.decode  (≤ 3000 px long edge, sRGB ARGB_8888, upright)
+                           Images.decode  (≤ 2480 px long edge, sRGB ARGB_8888, upright)
                            Ocr.recognize  (ML Kit → Tesseract eng fallback | Tesseract lang)
                            if redact: Pii.sensitiveWords → Images.blackOut (pixels), drop words,
                                       Pii.redactText
@@ -45,7 +46,7 @@ Gallery (photo picker)        ─┴─> ScanEngine.submit(uris)  [main thread: 
                                      ▼ main thread: replace placeholder, notify listeners
 ```
 
-Memory is bounded by one decoded page (about 27 MB at 3000 x 2250) plus its JPEG, independent of
+Memory is bounded by one decoded page (about 18 MB at 2480 x 1860) plus its JPEG, independent of
 page count. The earlier version decoded every page at full resolution before OCR.
 
 ## Threading
@@ -83,5 +84,5 @@ page count. The earlier version decoded every page at full resolution before OCR
 ## Dependencies
 
 Runtime: `play-services-mlkit-document-scanner`, `play-services-mlkit-text-recognition`,
-`tesseract4android-openmp`. Their transitive AndroidX libraries are shrunk by R8; the app's own
+`tesseract4android` (single threaded build). Their transitive AndroidX libraries are shrunk by R8; the app's own
 code uses none of them. Test only: JUnit 4, Robolectric.

@@ -96,7 +96,7 @@ object ScanEngine {
     private fun message(text: String) = onMessage?.invoke(text)
 
     /** Releases the warm Tesseract instance; called when the app is backgrounded under memory pressure. */
-    fun trimMemory() = worker.execute { ocr.releaseTesseract() }
+    fun trimMemory() = worker.execute { runCatching { ocr.releaseTesseract() } }
 
     // Scanning
 
@@ -120,7 +120,9 @@ object ScanEngine {
                 process(placeholder, uris, script, stitch, redact)
             } catch (e: OutOfMemoryError) {
                 null.also { main.post { message("Not enough memory for this scan. Try fewer pages.") } }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Throwable, not Exception: a LinkageError or other Error from a native library must
+                // fail this scan, not kill the worker thread and the whole app.
                 null.also { main.post { message("Scan failed: ${e.message ?: e.javaClass.simpleName}") } }
             } finally {
                 // Gallery imports hold a persistable read grant only while queued (see MainActivity).
@@ -279,7 +281,7 @@ object ScanEngine {
         changed()
         // On the worker so a running scan that uses this model finishes first.
         worker.execute {
-            ocr.releaseTesseract()
+            runCatching { ocr.releaseTesseract() }
             models.delete(script)
             main.post { message("${script.label} removed") }
         }

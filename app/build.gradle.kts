@@ -15,8 +15,8 @@ android {
         applicationId = "com.shunnoscan.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 7
-        versionName = "3.0.0"
+        versionCode = 8
+        versionName = "3.0.1"
         // Tesseract4Android ships arm64-v8a, armeabi-v7a, x86 and x86_64; 64-bit ARM covers
         // current phones. Remove the filter to support older 32-bit devices (APK grows ~4 MB).
         ndk { abiFilters += listOf("arm64-v8a") }
@@ -110,7 +110,7 @@ dependencies {
     // platform Views; these three libraries provide scanning and OCR only.
     implementation(libs.mlkit.document.scanner)
     implementation(libs.mlkit.text.recognition)
-    implementation(libs.tesseract.openmp)
+    implementation(libs.tesseract)
     testImplementation(libs.junit)
     // JVM Android runtime for Activity, provider and database tests (test only, not packaged).
     testImplementation(libs.robolectric)

@@ -78,6 +78,16 @@ class MainActivity : Activity(), ScanEngine.Listener {
         super.onCreate(savedInstanceState)
         setContentView(buildLayout())
         applyEdgeToEdge()
+        if (savedInstanceState == null) CrashLog.takePending(this)?.let(::showCrashReport)
+    }
+
+    private fun showCrashReport(report: String) {
+        AlertDialog.Builder(this)
+            .setTitle("Shunno Scan stopped last time")
+            .setMessage("A report was saved on this device. Share it with the developer to help fix the problem. It contains the error and device model, no scans or text.")
+            .setPositiveButton("Share Report") { _, _ -> shareText(report, "Share Crash Report") }
+            .setNegativeButton("Dismiss", null)
+            .show()
     }
 
     override fun onStart() {

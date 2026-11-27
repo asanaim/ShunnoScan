@@ -5,12 +5,16 @@ with an iOS (Cupertino) visual style, no UI framework, no ads, no accounts.
 
 ## ⬇️ Download (one click)
 
-### [**Download ShunnoScan.apk**](https://github.com/asanaim/ShunnoScan/releases/latest/download/ShunnoScan.apk)
+### [**Download ShunnoScan.apk**](https://github.com/asanaim/ShunnoScan/raw/main/download/ShunnoScan.apk)
 
 Tap the link on an Android phone, open the downloaded file and allow "Install unknown apps" when
-asked. No GitHub account needed. Android 7.0+ · 64-bit ARM · 6.7 MB · free.
-Web page: <https://asanaim.github.io/ShunnoScan/>
+asked. No GitHub account needed. Android 7.0+ · 64-bit ARM · 6.4 MB · free · version 3.0.1.
+SHA-256 `6f5c6ac839355b82c66687f94de18e98a542120f9eedc3eaef4057e0ef391dc7`, signed by
+CN=Sayed Naim (certificate SHA-256 `b320d63d…bc97c3ab0`).
 
+> If the app ever closes unexpectedly, open it again and tap **Share Report**; send the report via
+> [Issues](https://github.com/asanaim/ShunnoScan/issues). Reports stay on the phone unless you share them.
+>
 > Updating from v2.x: uninstall the old app first (v2 builds were signed with a temporary key).
 > Files in `Downloads/ShunnoScan` are kept; the in-app library is not.
 
@@ -39,7 +43,7 @@ Web page: <https://asanaim.github.io/ShunnoScan/>
 | UI | Platform `android.view` / `android.widget`, built in code | No Compose, Material or AndroidX UI libraries in the app's own code |
 | Scanner | `play-services-mlkit-document-scanner` 16.0.0 | Camera, edge detection and cropping run inside Play services; near zero APK cost |
 | English OCR | `play-services-mlkit-text-recognition` 19.0.2 (unbundled) with Tesseract fallback | Model lives in Play services instead of the APK (the bundled ML Kit model was 11 MB of native code) |
-| Multi-script OCR | Tesseract 5 (`tesseract4android-openmp` 4.9.0), `tessdata_fast` models | Only offline engine with Bangla, Devanagari, CJK |
+| Multi-script OCR | Tesseract 5 (`tesseract4android` 4.9.0, single threaded), `tessdata_fast` models | Only offline engine with Bangla, Devanagari, CJK |
 | PDF | Own streaming writer (`core/SearchablePdf.kt`) | Embeds the JPEG as is (DCTDecode) and writes text with a glyphless Identity-H font, as Tesseract's PDF renderer does. Android's `PdfDocument` re-encodes images losslessly and needs real glyph fonts for Bangla |
 | Storage | `SQLiteOpenHelper` (schema unchanged since v2) | No ORM needed for one table |
 

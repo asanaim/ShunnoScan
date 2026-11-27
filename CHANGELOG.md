@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.0.1 (2026-11-27)
+
+Stability release after a crash report from a device (no log available).
+
+### Added
+- Local crash recorder: Java and Kotlin crashes are written to app storage; native crashes, ANRs
+  and low memory kills are read from the system on Android 11 and later. On the next launch the
+  app offers to share the report. Nothing is sent automatically.
+
+### Changed
+- Tesseract switched from the OpenMP build to the single threaded build: fewer native threads
+  and lower peak memory during OCR.
+- Page decode cap lowered from 3000 px to 2480 px (A4 at 300 dpi): about 32 % less memory per page.
+
+### Fixed
+- An `Error` (for example a native `LinkageError`) on the scan thread stopped the whole app; it now
+  fails only that scan with a message.
+
 ## 3.0.0 (2026-11-27)
 
 Rewrite for size, speed of startup and correctness. All v2.1 features kept.

@@ -7,6 +7,7 @@ class ShunnoApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         ScanEngine.init(this)
     }
 

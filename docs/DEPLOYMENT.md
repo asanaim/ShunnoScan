@@ -30,7 +30,14 @@ The workflow runs the tests, builds and verifies the signed APK and replaces the
 with `ShunnoScan.apk`, so this link always serves the newest build:
 `https://github.com/asanaim/ShunnoScan/releases/latest/download/ShunnoScan.apk`
 
-It never runs on push. CI (`ci.yml`) builds and tests every push and pull request and uploads
+The README and landing page link to a copy committed in the repository instead,
+`download/ShunnoScan.apk`, served at
+`https://github.com/asanaim/ShunnoScan/raw/main/download/ShunnoScan.apk`. To update it, build the
+signed release, copy `app/build/outputs/apk/release/app-release.apk` to `download/ShunnoScan.apk`,
+update the version, size and SHA-256 in the README, and push. Keep exactly one APK in `download/`:
+each pushed APK stays in Git history permanently.
+
+The release workflow never runs on push. CI (`ci.yml`) builds and tests every push and pull request and uploads
 unsigned and preview APKs as workflow artifacts only.
 
 ## Landing page

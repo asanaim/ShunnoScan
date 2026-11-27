@@ -134,4 +134,40 @@ class AppRobolectricTest {
         assertTrue(runCatching { provider.openFile(other, "r") }.exceptionOrNull() is FileNotFoundException)
         assertTrue(runCatching { provider.openFile(ok, "rw") }.exceptionOrNull() is SecurityException)
     }
+    @Test
+    fun crashRecorderKeepsTraceForNextLaunchOnce() {
+        val ctx = RuntimeEnvironment.getApplication()
+        var delegated = false
+        Thread.setDefaultUncaughtExceptionHandler { _, _ -> delegated = true }
+        CrashLog.install(ctx)
+        Thread.getDefaultUncaughtExceptionHandler()!!.uncaughtException(Thread.currentThread(), IllegalStateException("boom"))
+        assertTrue(delegated)
+        val report = CrashLog.takePending(ctx)!!
+        assertTrue(report.contains("IllegalStateException: boom"))
+        assertTrue(report.contains("Shunno Scan"))
+        assertEquals(null, CrashLog.takePending(ctx))
+    }
+
+    @Test
+    fun errorOnScanThreadFailsOnlyThatScan() {
+        waitForEngine()
+        val ctx = RuntimeEnvironment.getApplication()
+        val img = File(ctx.cacheDir, "page.png")
+        Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888).apply { eraseColor(-1) }
+            .compress(Bitmap.CompressFormat.PNG, 100, img.outputStream())
+        var uncaught: Throwable? = null
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught = e }
+        val before = ScanEngine.docs.size
+        // Bangla uses Tesseract; its native library cannot load on the JVM, which throws an Error.
+        ScanEngine.selected = OcrScript.BANG_ENG
+        repeat(2) { ScanEngine.submit(listOf(Uri.fromFile(img))) ; Thread.sleep(5) }
+        repeat(500) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (ScanEngine.docs.size == before) return@repeat
+            Thread.sleep(20)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(null, uncaught)
+        assertEquals(before, ScanEngine.docs.size)
+    }
 }

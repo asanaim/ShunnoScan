@@ -25,3 +25,4 @@ keystore.properties
 .vscode/
 .DS_Store
 Thumbs.db
+!download/ShunnoScan.apk
