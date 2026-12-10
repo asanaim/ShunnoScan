@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.1.0 (2026-12-11)
+
+### Added
+- **OCR On/Off** chip. Off: pages are saved as an image only PDF without text recognition (much
+  faster; no TXT or CSV). Auto Redact needs OCR and is disabled while it is off. The choice is
+  remembered between launches.
+- **Rename.** Each new scan opens a "Name this scan" dialog with the automatic name (Keep or Save
+  Name). Any saved document can be renamed with the new Rename button or by tapping its title.
+  The library PDF and its Downloads/ShunnoScan copies (PDF, TXT, CSV) are renamed together; names
+  keep any language and spaces, characters file systems reject become "_".
+
+### Changed
+- Library database version 2: one added column recording each scan's Downloads copies. Existing
+  libraries upgrade in place. Scans made before 3.1.0 rename only their library copy.
+- Cards show "Image PDF" for scans without text; the action row (Rename first) is always shown.
+
 ## 3.0.3 (2026-11-28)
 
 ### Fixed

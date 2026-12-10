@@ -53,6 +53,7 @@ class MainActivity : Activity(), ScanEngine.Listener {
 
     private val engine = ScanEngine
     private lateinit var languageRow: LinearLayout
+    private lateinit var ocrChip: TextView
     private lateinit var stitchChip: TextView
     private lateinit var redactChip: TextView
     private lateinit var search: EditText
@@ -101,19 +102,30 @@ class MainActivity : Activity(), ScanEngine.Listener {
         super.onStart()
         engine.addListener(this)
         engine.onMessage = { toast(it) }
+        engine.onScanned = { promptRename(it, justScanned = true) }
         onChanged()
     }
 
     override fun onStop() {
         engine.removeListener(this)
         engine.onMessage = null
+        engine.onScanned = null
         super.onStop()
     }
 
     override fun onChanged() {
         refreshLanguages()
+        val ocr = engine.ocrEnabled
+        ocrChip.isSelected = ocr
+        ocrChip.text = if (ocr) "OCR On" else "OCR Off"
+        ocrChip.contentDescription = if (ocr) "Text recognition on" else "Text recognition off, image only PDF"
         stitchChip.isSelected = engine.stitchId
-        redactChip.isSelected = engine.redactPii
+        // Redaction finds personal data in the recognised text, so it needs OCR.
+        redactChip.isSelected = engine.redactPii && ocr
+        redactChip.isEnabled = ocr
+        redactChip.alpha = if (ocr) 1f else 0.4f
+        languageRow.alpha = if (ocr) 1f else 0.4f
+        styleToggle(ocrChip, R.color.green)
         styleToggle(stitchChip, R.color.orange)
         styleToggle(redactChip, R.color.label)
         adapter.refresh()
@@ -162,6 +174,13 @@ class MainActivity : Activity(), ScanEngine.Listener {
         header.addView(scrollRow(languageRow), lp(MATCH, WRAP).apply { topMargin = dp(12) })
 
         val toggles = horizontal()
+        ocrChip = capsule("OCR On", filled = false, sizeSp = 13f).apply {
+            setOnClickListener {
+                engine.ocrEnabled = !engine.ocrEnabled
+                onChanged()
+                toast(if (engine.ocrEnabled) "OCR on: searchable PDF with text" else "OCR off: image only PDF, faster")
+            }
+        }
         stitchChip = capsule("ID Card 2-in-1 Page", filled = false, sizeSp = 13f).apply {
             setOnClickListener { engine.stitchId = !engine.stitchId; onChanged() }
             contentDescription = "ID card two in one page"
@@ -170,7 +189,8 @@ class MainActivity : Activity(), ScanEngine.Listener {
             setOnClickListener { engine.redactPii = !engine.redactPii; onChanged() }
             contentDescription = "Automatically redact personal information"
         }
-        toggles.addView(stitchChip, lp(WRAP, WRAP))
+        toggles.addView(ocrChip, lp(WRAP, WRAP))
+        toggles.addView(stitchChip, lp(WRAP, WRAP).apply { marginStart = dp(8) })
         toggles.addView(redactChip, lp(WRAP, WRAP).apply { marginStart = dp(8) })
         header.addView(scrollRow(toggles), lp(MATCH, WRAP).apply { topMargin = dp(8) })
         column.addView(header, lp(MATCH, WRAP))
@@ -278,7 +298,11 @@ class MainActivity : Activity(), ScanEngine.Listener {
             val chip = capsule(script.label, filled = selected, sizeSp = 13f, textColorRes = R.color.label).apply {
                 isSelected = selected
                 contentDescription = script.label + if (selected) ", selected" else ""
-                setOnClickListener { engine.selected = script; onChanged() }
+                setOnClickListener {
+                    engine.selected = script
+                    if (!engine.ocrEnabled) toast("Turn OCR on to read text in ${script.label}")
+                    onChanged()
+                }
                 setOnLongClickListener {
                     if (script.isBuiltIn) toast("${script.label} is a built-in default language.") else confirmRemove(script)
                     true
@@ -436,6 +460,44 @@ class MainActivity : Activity(), ScanEngine.Listener {
             .show()
     }
 
+    /** Rename dialog; after a new scan it is the "name this document" step, otherwise an edit. */
+    private fun promptRename(doc: DocRecord, justScanned: Boolean = false) {
+        if (isFinishing) return
+        val input = EditText(this).apply {
+            setText(doc.title.removeSuffix(".pdf"))
+            setSelectAllOnFocus(true)
+            isSingleLine = true
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            setTextColor(color(R.color.label))
+            contentDescription = "Document name"
+        }
+        val box = FrameLayout(this).apply {
+            setPadding(dp(22), dp(4), dp(22), 0)
+            addView(input, FrameLayout.LayoutParams(MATCH, WRAP))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(if (justScanned) "Name this scan" else "Rename")
+            .setMessage(".pdf is added automatically. Copies in Downloads/ShunnoScan are renamed too.")
+            .setView(box)
+            .setPositiveButton(if (justScanned) "Save Name" else "Rename", null)
+            .setNegativeButton(if (justScanned) "Keep" else "Cancel", null)
+            .create()
+        val save = {
+            if (engine.rename(doc.id, input.text.toString())) {
+                dialog.dismiss()
+            } else {
+                input.error = "Enter a name with at least one letter or number"
+            }
+        }
+        input.setOnEditorActionListener { _, action, _ -> (action == EditorInfo.IME_ACTION_DONE).also { if (it) save() } }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { save() }
+            input.requestFocus()
+            dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        }
+        dialog.show()
+    }
+
     private fun confirmRemove(script: OcrScript) {
         AlertDialog.Builder(this)
             .setTitle("Remove ${script.label}?")
@@ -561,6 +623,8 @@ class MainActivity : Activity(), ScanEngine.Listener {
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         private val previewText = label(13f, R.color.label2).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END }
+        private val actions = horizontal()
+        private val renameBtn = capsule("Rename", filled = false, sizeSp = 12f)
         private val full = capsule("Full OCR", filled = false, sizeSp = 12f)
         private val copyBtn = capsule("Copy Text", filled = false, sizeSp = 12f, textColorRes = R.color.green)
         private val csv = capsule("Table CSV", filled = false, sizeSp = 12f)
@@ -584,18 +648,19 @@ class MainActivity : Activity(), ScanEngine.Listener {
             card.addView(progressRow, lp(MATCH, WRAP).apply { topMargin = dp(10) })
 
             preview.addView(previewText)
-            val actions = horizontal()
-            for ((i, b) in listOf(full, copyBtn, csv, contact).withIndex()) {
+            card.addView(preview, lp(MATCH, WRAP).apply { topMargin = dp(10) })
+            for ((i, b) in listOf(renameBtn, full, copyBtn, csv, contact).withIndex()) {
                 b.minHeight = dp(32)
                 b.setPadding(dp(12), dp(5), dp(12), dp(5))
-                b.background = pressable(color(R.color.card), 50f)
+                b.background = pressable(color(R.color.fill), 50f)
                 actions.addView(b, lp(WRAP, WRAP).apply { if (i > 0) marginStart = dp(8) })
             }
-            preview.addView(scrollRow(actions), lp(MATCH, WRAP).apply { topMargin = dp(8) })
-            card.addView(preview, lp(MATCH, WRAP).apply { topMargin = dp(10) })
+            card.addView(scrollRow(actions), lp(MATCH, WRAP).apply { topMargin = dp(10) })
             root.addView(card, lp(MATCH, WRAP))
 
             share.setOnClickListener { doc?.let(::sharePdf) }
+            renameBtn.setOnClickListener { doc?.let { promptRename(it) } }
+            title.setOnClickListener { doc?.takeIf { !it.isProcessing && it.pdfUri != null }?.let { promptRename(it) } }
             full.setOnClickListener { doc?.let(::showFullText) }
             copyBtn.setOnClickListener { doc?.let { copy(it.ocrText) } }
             csv.setOnClickListener { doc?.let { shareText(it.csvTable, "Export Table CSV") } }
@@ -606,9 +671,10 @@ class MainActivity : Activity(), ScanEngine.Listener {
             doc = d
             title.text = d.title
             meta.text = "${d.pageCount} page(s) • ${d.scriptLabel} • ${d.date}"
-            badge.visibility = if (d.isSearchable) View.VISIBLE else View.GONE
+            badge.visibility = if (!d.isProcessing && d.pdfUri != null) View.VISIBLE else View.GONE
+            badge.setTextColor(color(if (d.isSearchable) R.color.green else R.color.label2))
             badge.text = buildString {
-                append("✓ Searchable PDF")
+                append(if (d.isSearchable) "✓ Searchable PDF" else "Image PDF")
                 if (d.isIdStitch) append(" • 2-in-1 ID")
                 if (d.isRedacted) append(" • PII Redacted")
             }
@@ -618,6 +684,9 @@ class MainActivity : Activity(), ScanEngine.Listener {
             val hasText = !d.isProcessing && d.ocrText.isNotBlank()
             preview.visibility = if (hasText) View.VISIBLE else View.GONE
             previewText.text = if (hasText) d.ocrText.take(400) else ""
+            (actions.parent as View).visibility = if (!d.isProcessing && d.pdfUri != null) View.VISIBLE else View.GONE
+            full.visibility = if (hasText) View.VISIBLE else View.GONE
+            copyBtn.visibility = if (hasText) View.VISIBLE else View.GONE
             csv.visibility = if (d.csvTable.isNotBlank()) View.VISIBLE else View.GONE
             contact.visibility = if (d.phone != null || d.email != null) View.VISIBLE else View.GONE
         }

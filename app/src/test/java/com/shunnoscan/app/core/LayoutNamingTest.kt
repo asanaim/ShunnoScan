@@ -57,4 +57,18 @@ class LayoutNamingTest {
         val name = Naming.baseName("A".repeat(40), 7)
         assertEquals("A".repeat(32) + "_7", name)
     }
+
+    @Test
+    fun userNamesKeepLanguageAndSpacesButNotPathCharacters() {
+        assertEquals("জমির দলিল ২০২৬", Naming.userBaseName("  জমির   দলিল ২০২৬.pdf "))
+        assertEquals("Invoice_ March_2026", Naming.userBaseName("Invoice/ March:2026"))
+        assertEquals("a_b", Naming.userBaseName("a\u0000\nb"))
+        assertEquals("x", Naming.userBaseName("..x.."))
+        assertEquals(null, Naming.userBaseName("   "))
+        assertEquals(null, Naming.userBaseName(".pdf"))
+        assertEquals(null, Naming.userBaseName("..."))
+        assertEquals(null, Naming.userBaseName(" ../ "))
+        assertEquals("২", Naming.userBaseName("২"))
+        assertEquals(80, Naming.userBaseName("ক".repeat(200))!!.length)
+    }
 }

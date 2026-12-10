@@ -20,4 +20,21 @@ object Naming {
     /** take(32) can split a surrogate pair; drop a dangling high surrogate. */
     private fun trimMarks(s: String): String =
         if (s.isNotEmpty() && Character.isHighSurrogate(s.last())) s.dropLast(1) else s
+
+    private val forbidden = Regex("[\\\\/:*?\"<>|\\p{Cntrl}]+")
+    private val spaces = Regex("\\s+")
+
+    /**
+     * A file base name typed by the user: keeps any language and spaces, replaces characters that
+     * Android or Windows file systems reject (\\ / : * ? " < > | and control characters) with '_',
+     * drops a trailing ".pdf", trims spaces and dots, caps at 80 characters. Null unless the result
+     * has at least one letter or digit.
+     */
+    fun userBaseName(input: String): String? {
+        var s = input.trim()
+        if (s.endsWith(".pdf", ignoreCase = true)) s = s.dropLast(4)
+        s = s.replace(forbidden, "_").replace(spaces, " ").trim(' ', '.')
+        s = trimMarks(s.take(80)).trim(' ', '.')
+        return s.takeIf { it.any(Char::isLetterOrDigit) }
+    }
 }

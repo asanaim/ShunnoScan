@@ -34,6 +34,7 @@ object ScanEngine {
         fun onChanged()
     }
 
+    const val NO_OCR = "No OCR"
     private const val CREATOR = "Shunno Scan https://github.com/asanaim/ShunnoScan"
 
     // Application context only (set in init), so holding it statically does not leak an Activity.
@@ -54,6 +55,12 @@ object ScanEngine {
         private set
 
     var selected = OcrScript.BANG_ENG
+    /** Recognise text (searchable PDF, TXT, CSV). Off: image only PDF, much faster. Remembered. */
+    var ocrEnabled = true
+        set(value) {
+            field = value
+            if (::app.isInitialized) app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_OCR, value).apply()
+        }
     var stitchId = false
     var redactPii = false
     val installed = LinkedHashSet<OcrScript>()
@@ -65,11 +72,18 @@ object ScanEngine {
     /** One shot messages for the visible screen (toast). */
     var onMessage: ((String) -> Unit)? = null
 
+    /** Called on the main thread when a new scan is saved, while a screen is visible (rename offer). */
+    var onScanned: ((DocRecord) -> Unit)? = null
+
+    private const val PREFS = "settings"
+    private const val KEY_OCR = "ocr"
+
     fun init(context: Context) {
         app = context.applicationContext
         store = DocStore(app)
         models = ModelStore(app)
         ocr = Ocr(models)
+        ocrEnabled = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_OCR, true)
         worker.execute {
             runCatching { models.ensureBundled() }
             val saved = runCatching { store.all() }.getOrDefault(emptyList())
@@ -104,20 +118,21 @@ object ScanEngine {
         if (uris.isEmpty()) return
         val id = System.currentTimeMillis()
         val script = selected
+        val useOcr = ocrEnabled
         val stitch = stitchId && uris.size >= 2
-        val redact = redactPii
+        val redact = redactPii && useOcr
         val date = SimpleDateFormat("MMM dd, yyyy • hh:mm a", Locale.getDefault()).format(Date(id))
         val pages = if (stitch) uris.size - 1 else uris.size
         val placeholder = DocRecord(
             id = id, title = "ShunnoScan_${id % 10000}.pdf", pdfUri = null, pageCount = pages, date = date,
-            scriptLabel = script.label, ocrText = "", isRedacted = redact, isIdStitch = stitch,
+            scriptLabel = if (useOcr) script.label else NO_OCR, ocrText = "", isRedacted = redact, isIdStitch = stitch,
             progress = "Waiting…",
         )
         docs.add(0, placeholder)
         changed()
         worker.execute {
             val result = try {
-                process(placeholder, uris, script, stitch, redact)
+                process(placeholder, uris, script.takeIf { useOcr }, stitch, redact)
             } catch (e: OutOfMemoryError) {
                 null.also { main.post { message("Not enough memory for this scan. Try fewer pages.") } }
             } catch (e: Throwable) {
@@ -138,6 +153,7 @@ object ScanEngine {
                     docs[i] = result
                 }
                 changed()
+                if (result != null) onScanned?.invoke(result)
             }
         }
     }
@@ -150,8 +166,11 @@ object ScanEngine {
         }
     }
 
-    /** Runs on [worker]. Decodes, recognises, redacts and writes one page at a time. */
-    private fun process(doc: DocRecord, uris: List<Uri>, script: OcrScript, stitch: Boolean, redact: Boolean): DocRecord {
+    /**
+     * Runs on [worker]. Decodes, recognises, redacts and writes one page at a time.
+     * [script] null means OCR is off: pages go into the PDF as images only.
+     */
+    private fun process(doc: DocRecord, uris: List<Uri>, script: OcrScript?, stitch: Boolean, redact: Boolean): DocRecord {
         val cr = app.contentResolver
         val dir = File(File(app.filesDir, PdfProvider.ROOT_PDFS), doc.id.toString()).apply { mkdirs() }
         val part = File(dir, "scan.pdf.part")
@@ -174,11 +193,12 @@ object ScanEngine {
                         skipped++
                         continue
                     }
-                    progress(doc.id, "Reading page ${pdf.pageCount + 1} of $total…")
+                    val verb = if (script != null) "Reading" else "Adding"
+                    progress(doc.id, "$verb page ${pdf.pageCount + 1} of $total…")
                     try {
-                        val page = ocr.recognize(bitmap, script)
-                        var pageWords = page.words
-                        var text = page.text.trim()
+                        val page = script?.let { ocr.recognize(bitmap, it) }
+                        var pageWords = page?.words.orEmpty()
+                        var text = page?.text?.trim().orEmpty()
                         if (redact) {
                             val hits = Pii.sensitiveWords(pageWords)
                             Images.blackOut(bitmap, hits.map { pageWords[it].box })
@@ -211,12 +231,14 @@ object ScanEngine {
         val csv = Layout.toCsv(words)
 
         progress(doc.id, "Saving…")
+        val exports = ArrayList<Uri>(3)
         val savedPdf = Exports.toDownloads(app, name, "application/pdf") { out -> pdfFile.inputStream().use { it.copyTo(out) } }
+            ?.also(exports::add) != null
         if (combined.isNotBlank()) {
-            Exports.toDownloads(app, "$base.txt", "text/plain") { it.write(combined.toByteArray(Charsets.UTF_8)) }
+            Exports.toDownloads(app, "$base.txt", "text/plain") { it.write(combined.toByteArray(Charsets.UTF_8)) }?.also(exports::add)
         }
         if (csv.isNotBlank()) {
-            Exports.toDownloads(app, "${base}_table.csv", "text/csv") { it.write(csv.toByteArray(Charsets.UTF_8)) }
+            Exports.toDownloads(app, "${base}_table.csv", "text/csv") { it.write(csv.toByteArray(Charsets.UTF_8)) }?.also(exports::add)
         }
 
         val result = doc.copy(
@@ -228,6 +250,7 @@ object ScanEngine {
             phone = Pii.firstPhone(combined),
             email = Pii.firstEmail(combined),
             isSearchable = combined.isNotBlank(),
+            exports = exports,
             progress = null,
         )
         store.upsert(result)
@@ -247,6 +270,52 @@ object ScanEngine {
             front.recycle()
             back.recycle()
         }
+    }
+
+    // Rename
+
+    /**
+     * Renames a saved document: the library PDF, its Downloads copies (PDF, TXT, CSV) and the title.
+     * Runs on [worker], after any scan in progress. Returns false at once if [input] has no usable
+     * characters or the document is still being processed.
+     */
+    fun rename(id: Long, input: String): Boolean {
+        val base = Naming.userBaseName(input) ?: return false
+        val doc = docs.firstOrNull { it.id == id }?.takeIf { !it.isProcessing && it.pdfUri != null } ?: return false
+        val name = "$base.pdf"
+        if (name == doc.title) return true
+        worker.execute {
+            val outcome = runCatching {
+                val uri = doc.pdfUri!!
+                val old = PdfProvider.fileFor(app, uri)?.takeIf { it.isFile } ?: throw IOException("PDF missing")
+                val target = File(old.parentFile, name)
+                if (target.exists() && target.canonicalPath != old.canonicalPath) throw IOException("name in use")
+                if (!old.renameTo(target)) throw IOException("could not rename")
+                val missed = doc.exports.count { !Exports.rename(app, it, base) }
+                val renamed = doc.copy(title = name, pdfUri = PdfProvider.withName(uri, name))
+                try {
+                    store.upsert(renamed)
+                } catch (e: Exception) {
+                    target.renameTo(old) // keep file and record consistent
+                    throw e
+                }
+                renamed to missed
+            }
+            main.post {
+                outcome.onSuccess { (renamed, missed) ->
+                    val i = docs.indexOfFirst { it.id == id }
+                    if (i >= 0) docs[i] = renamed
+                    changed()
+                    message(
+                        when {
+                            missed > 0 -> "Renamed to $name. $missed Downloads copy(s) could not be renamed (moved or deleted)."
+                            else -> "Renamed to $name"
+                        },
+                    )
+                }.onFailure { e -> message("Could not rename: ${e.message ?: e.javaClass.simpleName}") }
+            }
+        }
+        return true
     }
 
     // Language models

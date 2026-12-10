@@ -2,6 +2,7 @@ package com.shunnoscan.app
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.Context
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
@@ -21,17 +22,7 @@ class PdfProvider : ContentProvider() {
 
     private fun resolve(uri: Uri): File {
         val ctx = context ?: throw FileNotFoundException("no context")
-        val segments = uri.pathSegments
-        if (segments.size < 2) throw FileNotFoundException("bad path")
-        val root = when (segments[0]) {
-            ROOT_PDFS -> File(ctx.filesDir, ROOT_PDFS)
-            ROOT_LEGACY_CACHE -> ctx.cacheDir
-            else -> throw FileNotFoundException("unknown root")
-        }.canonicalFile
-        val file = File(root, segments.drop(1).joinToString(File.separator)).canonicalFile
-        if (!file.path.startsWith(root.path + File.separator)) throw FileNotFoundException("outside root")
-        if (!file.isFile) throw FileNotFoundException("missing")
-        return file
+        return fileFor(ctx, uri)?.takeIf { it.isFile } ?: throw FileNotFoundException("missing")
     }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
@@ -66,6 +57,28 @@ class PdfProvider : ContentProvider() {
         private const val ROOT_LEGACY_CACHE = "cache"
 
         fun authority(packageName: String) = "$packageName.provider"
+
+        /**
+         * The library file behind [uri], or null if the URI is not ours or points outside the roots.
+         * Paths are canonicalised, so "../" segments cannot escape filesDir/pdfs or cacheDir.
+         */
+        fun fileFor(context: Context, uri: Uri): File? {
+            if (uri.authority != authority(context.packageName)) return null
+            val segments = uri.pathSegments
+            if (segments.size < 2) return null
+            val root = when (segments[0]) {
+                ROOT_PDFS -> File(context.filesDir, ROOT_PDFS)
+                ROOT_LEGACY_CACHE -> context.cacheDir
+                else -> return null
+            }.canonicalFile
+            val file = File(root, segments.drop(1).joinToString(File.separator)).canonicalFile
+            return if (file.path.startsWith(root.path + File.separator)) file else null
+        }
+
+        /** [uri] with its file name replaced, for a renamed library file. */
+        fun withName(uri: Uri, name: String): Uri =
+            uri.buildUpon().path(null).apply { uri.pathSegments.dropLast(1).forEach { appendPath(it) } }
+                .appendPath(name).build()
 
         /** URI for filesDir/pdfs/[relative]. */
         fun uriFor(packageName: String, relative: String): Uri =

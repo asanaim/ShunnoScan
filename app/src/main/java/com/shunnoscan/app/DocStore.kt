@@ -21,29 +21,33 @@ data class DocRecord(
     val isRedacted: Boolean = false,
     val isIdStitch: Boolean = false,
     val isSearchable: Boolean = false,
+    /** Copies in Downloads/ShunnoScan (MediaStore URIs), renamed together with the document. */
+    val exports: List<Uri> = emptyList(),
     val progress: String? = null,
 ) {
     val isProcessing: Boolean get() = progress != null
 }
 
 /**
- * Local library database. Schema and file name are unchanged from v2.x (shunnoscan.db, version 1),
- * so libraries created by earlier releases open as is.
+ * Local library database (shunnoscan.db). Version 1 is the v2.x and 3.0.x schema; version 2 adds
+ * the exports column. Upgrades only add that column, so existing libraries are kept.
  */
-class DocStore(context: Context) : SQLiteOpenHelper(context, "shunnoscan.db", null, 1) {
+class DocStore(context: Context) : SQLiteOpenHelper(context, "shunnoscan.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE scanned_docs (id INTEGER PRIMARY KEY, title TEXT, pdf_uri TEXT, page_count INTEGER, " +
                 "scan_date TEXT, script_label TEXT, ocr_text TEXT, csv_table TEXT, detected_phone TEXT, " +
-                "detected_email TEXT, is_redacted INTEGER, is_id_stitch INTEGER, is_searchable INTEGER)",
+                "detected_email TEXT, is_redacted INTEGER, is_id_stitch INTEGER, is_searchable INTEGER, exports TEXT)",
         )
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) db.execSQL("ALTER TABLE scanned_docs ADD COLUMN exports TEXT")
+    }
 
     fun upsert(doc: DocRecord) {
-        val v = ContentValues(13).apply {
+        val v = ContentValues(14).apply {
             put("id", doc.id)
             put("title", doc.title)
             put("pdf_uri", doc.pdfUri?.toString())
@@ -57,6 +61,7 @@ class DocStore(context: Context) : SQLiteOpenHelper(context, "shunnoscan.db", nu
             put("is_redacted", if (doc.isRedacted) 1 else 0)
             put("is_id_stitch", if (doc.isIdStitch) 1 else 0)
             put("is_searchable", if (doc.isSearchable) 1 else 0)
+            put("exports", doc.exports.joinToString("\n"))
         }
         writableDatabase.insertWithOnConflict("scanned_docs", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -77,6 +82,7 @@ class DocStore(context: Context) : SQLiteOpenHelper(context, "shunnoscan.db", nu
             val iRed = c.getColumnIndexOrThrow("is_redacted")
             val iStitch = c.getColumnIndexOrThrow("is_id_stitch")
             val iSearch = c.getColumnIndexOrThrow("is_searchable")
+            val iExports = c.getColumnIndexOrThrow("exports")
             while (c.moveToNext()) {
                 val uri = c.getString(iUri)
                 list.add(
@@ -94,6 +100,7 @@ class DocStore(context: Context) : SQLiteOpenHelper(context, "shunnoscan.db", nu
                         isRedacted = c.getInt(iRed) == 1,
                         isIdStitch = c.getInt(iStitch) == 1,
                         isSearchable = c.getInt(iSearch) == 1,
+                        exports = c.getString(iExports).orEmpty().split('\n').filter { it.isNotBlank() }.map(Uri::parse),
                     ),
                 )
             }

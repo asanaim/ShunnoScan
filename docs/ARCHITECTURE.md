@@ -17,7 +17,7 @@ app/src/main/java/com/shunnoscan/app/
 ├── Ocr.kt                 ML Kit (English) and Tesseract engines
 ├── Images.kt              Decode with downsampling and EXIF, ID stitching, pixel redaction, JPEG
 ├── ModelStore.kt          Tesseract model files: bundled copy, verified download, delete
-├── DocStore.kt            SQLite library (shunnoscan.db, schema v1 unchanged)
+├── DocStore.kt            SQLite library (shunnoscan.db v2: v1 schema plus exports column)
 ├── Exports.kt             MediaStore copies in Downloads/ShunnoScan
 ├── PdfProvider.kt         Read only, non exported content provider for sharing PDFs
 ├── Ui.kt                  View helpers: type ramp, capsules, rounded backgrounds
@@ -33,17 +33,22 @@ Gallery (photo picker)        ─┴─> ScanEngine.submit(uris)  [main thread: 
                                      ▼  single "scan" worker thread, one job at a time
                          for each image (or stitched front+back):
                            Images.decode  (≤ 2480 px long edge, sRGB ARGB_8888, upright)
-                           Ocr.recognize  (ML Kit → Tesseract eng fallback | Tesseract lang)
-                           if redact: Pii.sensitiveWords → Images.blackOut (pixels), drop words,
+                           if OCR on: Ocr.recognize  (ML Kit → Tesseract eng fallback | Tesseract lang)
+                           if redact (needs OCR): Pii.sensitiveWords → Images.blackOut (pixels), drop words,
                                       Pii.redactText
                            SearchablePdf.addPage(JPEG q80, words)   → filesDir/pdfs/<id>/scan.pdf.part
                            recycle bitmap
                          Naming.baseName → finish PDF → rename to <name>.pdf
                          Layout.toCsv, Pii.firstPhone/firstEmail
-                         Exports → Downloads/ShunnoScan (.pdf, .txt, _table.csv)
+                         Exports → Downloads/ShunnoScan (.pdf, .txt, _table.csv), URIs kept
                          DocStore.upsert
                                      │
-                                     ▼ main thread: replace placeholder, notify listeners
+                                     ▼ main thread: replace placeholder, notify listeners,
+                                       onScanned → "Name this scan" dialog
+
+ScanEngine.rename(id, name)  [worker]: Naming.userBaseName → rename filesDir/pdfs/<id>/<name>.pdf
+                             → Exports.rename each Downloads copy (MediaStore DISPLAY_NAME)
+                             → DocStore.upsert (file renamed back if the write fails)
 ```
 
 Memory is bounded by one decoded page (about 18 MB at 2480 x 1860) plus its JPEG, independent of

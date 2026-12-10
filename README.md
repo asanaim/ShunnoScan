@@ -8,8 +8,8 @@ with an iOS (Cupertino) visual style, no UI framework, no ads, no accounts.
 ### [**Download ShunnoScan.apk**](https://raw.githubusercontent.com/asanaim/ShunnoScan/main/download/ShunnoScan.apk)
 
 Tap the link on an Android phone, open the downloaded file and allow "Install unknown apps" when
-asked. No GitHub account needed. Android 7.0+ · 64-bit ARM · 6.7 MB · free · version 3.0.3.
-SHA-256 `f63790fd45876eae4dbf6e4d5fbb24015509733f91341086e5a34825da4c48af`, signed by
+asked. No GitHub account needed. Android 7.0+ · 64-bit ARM · 6.7 MB · free · version 3.1.0.
+SHA-256 `78f9d620f101c8ea768ca8f56d09a40540d699665686c9d247b4a6b9ba334c9a`, signed by
 CN=Sayed Naim (certificate SHA-256 `b320d63d…bc97c3ab0`).
 
 > If the app ever closes unexpectedly, open it again and tap **Share Report**; send the report via
@@ -25,10 +25,12 @@ CN=Sayed Naim (certificate SHA-256 `b320d63d…bc97c3ab0`).
 | Camera scan | Google ML Kit document scanner: edge detection, perspective correction, cleanup filters, up to 100 pages, gallery import inside the scanner |
 | Gallery import | Up to 50 photos through the system photo picker (EXIF rotation applied) |
 | Searchable PDF | Each page is the scanned JPEG with an invisible, exactly positioned Unicode text layer; search, select and copy work in Acrobat, Chrome, Google Drive, Preview |
+| OCR on/off | **OCR On**: searchable PDF plus TXT and CSV. **OCR Off**: image only PDF, much faster, for documents that need no text. The choice is remembered |
 | OCR languages | Built in: **English**, **Bangla + English**. Download on demand (SHA-256 verified): **Devanagari, Chinese, Japanese, Korean** (each + English). Remove from the language sheet or by long-pressing a chip |
-| Smart file names | Named after the first heading of page 1, keeping Bangla vowel signs and hasanta (`বাংলাদেশ_কৃষি_ব্যাংক_9445.pdf`) |
+| Smart file names | Named after the first heading of page 1, keeping Bangla vowel signs and hasanta (`বাংলাদেশ_কৃষি_ব্যাংক_9445.pdf`); `ShunnoScan_nnnnn.pdf` when OCR is off |
+| Rename | Every new scan opens a **Name this scan** dialog (Keep or Save Name); any document can be renamed later with **Rename** or by tapping its title. Renames the library PDF and its copies in `Downloads/ShunnoScan` |
 | ID card 2-in-1 | Front and back stitched onto one A4 page before OCR |
-| Auto-redact PII | Emails, phone numbers, card and ID numbers (ASCII or Bengali digits) are painted black **in the image pixels** and removed from the text layer, `.txt` and `.csv` |
+| Auto-redact PII | Needs OCR on. Emails, phone numbers, card and ID numbers (ASCII or Bengali digits) are painted black **in the image pixels** and removed from the text layer, `.txt` and `.csv` |
 | Table to CSV | Rows and columns rebuilt from word positions; RFC 4180 CSV |
 | Business card contact | Detected phone and email prefill the Android contact editor |
 | Library and search | All scans and their full OCR text in a local SQLite database; instant search |
@@ -101,6 +103,9 @@ download from a pinned `tessdata_fast` commit, verified by size and SHA-256. Goo
   dates such as `12-05-2026`.
 - Library entries cannot be deleted from the app (unchanged from v2).
 - Android 7 to 9: copies are not written to Downloads; use Share.
+- Rename does not change the title stored inside the PDF's metadata (shown by some viewers).
+- Scans made before 3.1.0 did not record their Downloads copies: renaming them renames only the
+  library copy.
 
 ## Contributing
 
