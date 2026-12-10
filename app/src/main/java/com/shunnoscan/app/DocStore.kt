@@ -66,6 +66,10 @@ class DocStore(context: Context) : SQLiteOpenHelper(context, "shunnoscan.db", nu
         writableDatabase.insertWithOnConflict("scanned_docs", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
+    fun delete(id: Long) {
+        writableDatabase.delete("scanned_docs", "id = ?", arrayOf(id.toString()))
+    }
+
     fun all(): List<DocRecord> {
         val list = ArrayList<DocRecord>()
         readableDatabase.query("scanned_docs", null, null, null, null, null, "id DESC").use { c ->

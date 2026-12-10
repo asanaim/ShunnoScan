@@ -11,7 +11,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Test
+import com.shunnoscan.app.core.Box
+import com.shunnoscan.app.core.OcrWord
+import com.shunnoscan.app.core.PageText
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -22,7 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowAlertDialog
 import java.io.File
 
-/** OCR on/off switch and renaming. */
+/** OCR text display switch, renaming and deleting. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -47,11 +51,14 @@ class ScanOptionsTest {
         return Uri.fromFile(f)
     }
 
-    /** Scans one image with OCR off and returns the saved document. */
-    private fun scanWithoutOcr(): DocRecord {
+    /** Scans one image with a stand-in recognizer and returns the saved document. */
+    private fun scan(ocrShown: Boolean = true): DocRecord {
         idleUntil { ScanEngine.loaded }
-        ScanEngine.ocrEnabled = false
-        ScanEngine.redactPii = true
+        ScanEngine.ocrEnabled = ocrShown
+        ScanEngine.recognizerForTests = { _, _ ->
+            val words = listOf(OcrWord("Electricity", Box(40, 40, 260, 80)), OcrWord("Bill", Box(280, 40, 360, 80)))
+            PageText(words, "Electricity Bill")
+        }
         val before = ScanEngine.docs.map { it.id }.toSet()
         ScanEngine.submit(listOf(image()))
         val id = ScanEngine.docs.first { it.id !in before }.id
@@ -59,27 +66,56 @@ class ScanOptionsTest {
         return ScanEngine.docs.first { it.id == id }
     }
 
-    @Test
-    fun ocrOffMakesImageOnlyPdfWithoutRecognition() {
-        // Tesseract cannot load on the JVM, so a successful scan proves recognition was skipped.
-        val doc = scanWithoutOcr()
-        assertEquals(ScanEngine.NO_OCR, doc.scriptLabel)
-        assertFalse(doc.isSearchable)
-        assertFalse(doc.isRedacted) // redaction needs OCR text, so it is not applied
-        assertEquals("", doc.ocrText)
-        assertEquals(1, doc.pageCount)
-        val pdf = PdfProvider.fileFor(ctx, doc.pdfUri!!)!!
-        assertTrue(pdf.isFile && pdf.readBytes().decodeToString(0, 5) == "%PDF-")
-        assertTrue(doc.title.startsWith("ShunnoScan_"))
-        // The choice is remembered.
-        assertFalse(ctx.getSharedPreferences("settings", 0).getBoolean("ocr", true))
+    @After
+    fun reset() {
+        ScanEngine.detachScreensForTests()
         ScanEngine.ocrEnabled = true
-        ScanEngine.redactPii = false
+    }
+
+    @Test
+    fun ocrOffHidesTextOnCardsButPdfStaysSearchable() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val doc = scan(ocrShown = false)
+        ShadowAlertDialog.getLatestAlertDialog()?.dismiss()
+        // Text is still recognised and stored, and the PDF carries the text layer.
+        assertTrue(doc.isSearchable)
+        assertEquals("Electricity Bill", doc.ocrText)
+        val pdf = PdfProvider.fileFor(ctx, doc.pdfUri!!)!!.readBytes().decodeToString()
+        assertTrue(pdf.startsWith("%PDF-") && pdf.contains("/ToUnicode"))
+        assertTrue(doc.title.startsWith("Electricity_Bill_"))
+        // Cards hide the text while OCR is off, and show it again when it is turned on.
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(null, visibleText(activity.window.decorView, "Full OCR"))
+        assertFalse(ctx.getSharedPreferences("settings", 0).getBoolean("ocr", true))
+        visibleText(activity.window.decorView, "OCR Off")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNotNull(visibleText(activity.window.decorView, "Full OCR"))
+        activity.finish()
+    }
+
+    /** A shown TextView with exactly [text], inside shown parents. */
+    private fun visibleText(v: android.view.View, text: String): android.view.View? {
+        if (!v.isShown) return null
+        if (v is android.widget.TextView && v.text.toString() == text) return v
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) visibleText(v.getChildAt(i), text)?.let { return it }
+        return null
+    }
+
+    @Test
+    fun deleteRemovesFilesRowAndCard() {
+        val doc = scan()
+        val folder = PdfProvider.fileFor(ctx, doc.pdfUri!!)!!.parentFile!!
+        assertTrue(folder.isDirectory)
+        assertFalse(ScanEngine.delete(-1, withDownloads = true))
+        assertTrue(ScanEngine.delete(doc.id, withDownloads = true))
+        assertTrue(ScanEngine.docs.none { it.id == doc.id })
+        idleUntil { !folder.exists() }
+        idleUntil { DocStore(ctx).all().none { it.id == doc.id } }
     }
 
     @Test
     fun renameMovesFileUpdatesRecordAndPersists() {
-        val doc = scanWithoutOcr()
+        val doc = scan()
         val oldFile = PdfProvider.fileFor(ctx, doc.pdfUri!!)!!
         assertFalse(ScanEngine.rename(doc.id, " ../ "))      // nothing usable left
         assertTrue(ScanEngine.rename(doc.id, "জমির দলিল: ২০২৬"))
@@ -93,13 +129,12 @@ class ScanOptionsTest {
         // Provider serves the new name, and the library database has it.
         ctx.contentResolver.openFileDescriptor(renamed.pdfUri!!, "r")!!.close()
         assertEquals(renamed.title, DocStore(ctx).all().first { it.id == doc.id }.title)
-        ScanEngine.ocrEnabled = true
     }
 
     @Test
     fun newScanOffersNameDialogThatRenames() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        val doc = scanWithoutOcr()
+        val doc = scan()
         val dialog = ShadowAlertDialog.getLatestAlertDialog() as AlertDialog
         assertTrue(dialog.isShowing)
         val input = ((dialog.findViewById<FrameLayout>(android.R.id.custom) ?: error("no view"))
@@ -110,7 +145,6 @@ class ScanOptionsTest {
         idleUntil { ScanEngine.docs.first { it.id == doc.id }.title == "Electricity bill.pdf" }
         assertFalse(dialog.isShowing)
         activity.finish()
-        ScanEngine.ocrEnabled = true
     }
 
     private fun find(v: android.view.View): EditText? {

@@ -33,8 +33,8 @@ Gallery (photo picker)        ─┴─> ScanEngine.submit(uris)  [main thread: 
                                      ▼  single "scan" worker thread, one job at a time
                          for each image (or stitched front+back):
                            Images.decode  (≤ 2480 px long edge, sRGB ARGB_8888, upright)
-                           if OCR on: Ocr.recognize  (ML Kit → Tesseract eng fallback | Tesseract lang)
-                           if redact (needs OCR): Pii.sensitiveWords → Images.blackOut (pixels), drop words,
+                           Ocr.recognize  (ML Kit → Tesseract eng fallback | Tesseract lang), always
+                           if redact: Pii.sensitiveWords → Images.blackOut (pixels), drop words,
                                       Pii.redactText
                            SearchablePdf.addPage(JPEG q80, words)   → filesDir/pdfs/<id>/scan.pdf.part
                            recycle bitmap
@@ -49,7 +49,10 @@ Gallery (photo picker)        ─┴─> ScanEngine.submit(uris)  [main thread: 
 ScanEngine.rename(id, name)  [worker]: Naming.userBaseName → rename filesDir/pdfs/<id>/<name>.pdf
                              → Exports.rename each Downloads copy (MediaStore DISPLAY_NAME)
                              → DocStore.upsert (file renamed back if the write fails)
+ScanEngine.delete(id, withDownloads)  [worker]: delete filesDir/pdfs/<id>/ → Exports.delete each
+                             Downloads copy (optional) → DocStore.delete
 ```
+The OCR On/Off chip is display only (ScanEngine.ocrEnabled): it hides text on the cards.
 
 Memory is bounded by one decoded page (about 18 MB at 2480 x 1860) plus its JPEG, independent of
 page count. The earlier version decoded every page at full resolution before OCR.

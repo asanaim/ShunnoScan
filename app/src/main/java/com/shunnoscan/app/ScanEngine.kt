@@ -34,7 +34,6 @@ object ScanEngine {
         fun onChanged()
     }
 
-    const val NO_OCR = "No OCR"
     private const val CREATOR = "Shunno Scan https://github.com/asanaim/ShunnoScan"
 
     // Application context only (set in init), so holding it statically does not leak an Activity.
@@ -48,6 +47,8 @@ object ScanEngine {
     private val net = Executors.newSingleThreadExecutor { Thread(it, "models") }
     private val main = Handler(Looper.getMainLooper())
     private val listeners = LinkedHashSet<Listener>()
+    /** Test seam: replaces ML Kit and Tesseract, which cannot run on the JVM. Null in the app. */
+    internal var recognizerForTests: ((Bitmap, OcrScript) -> com.shunnoscan.app.core.PageText)? = null
     private val font: ByteArray by lazy { app.assets.open("glyphless.ttf").use { it.readBytes() } }
 
     val docs = ArrayList<DocRecord>()
@@ -55,7 +56,10 @@ object ScanEngine {
         private set
 
     var selected = OcrScript.BANG_ENG
-    /** Recognise text (searchable PDF, TXT, CSV). Off: image only PDF, much faster. Remembered. */
+    /**
+     * Show recognised text on the library cards (preview, Full OCR, Copy, CSV, Save Contact).
+     * Display only: text is always recognised, so every PDF stays searchable. Remembered.
+     */
     var ocrEnabled = true
         set(value) {
             field = value
@@ -105,6 +109,14 @@ object ScanEngine {
         listeners.remove(l)
     }
 
+    /** Test seam: drops screens left registered by a test (Robolectric finish() skips onStop). */
+    internal fun detachScreensForTests() {
+        listeners.clear()
+        onMessage = null
+        onScanned = null
+        recognizerForTests = null
+    }
+
     private fun changed() = listeners.toList().forEach { it.onChanged() }
 
     private fun message(text: String) = onMessage?.invoke(text)
@@ -118,21 +130,20 @@ object ScanEngine {
         if (uris.isEmpty()) return
         val id = System.currentTimeMillis()
         val script = selected
-        val useOcr = ocrEnabled
         val stitch = stitchId && uris.size >= 2
-        val redact = redactPii && useOcr
+        val redact = redactPii
         val date = SimpleDateFormat("MMM dd, yyyy • hh:mm a", Locale.getDefault()).format(Date(id))
         val pages = if (stitch) uris.size - 1 else uris.size
         val placeholder = DocRecord(
             id = id, title = "ShunnoScan_${id % 10000}.pdf", pdfUri = null, pageCount = pages, date = date,
-            scriptLabel = if (useOcr) script.label else NO_OCR, ocrText = "", isRedacted = redact, isIdStitch = stitch,
+            scriptLabel = script.label, ocrText = "", isRedacted = redact, isIdStitch = stitch,
             progress = "Waiting…",
         )
         docs.add(0, placeholder)
         changed()
         worker.execute {
             val result = try {
-                process(placeholder, uris, script.takeIf { useOcr }, stitch, redact)
+                process(placeholder, uris, script, stitch, redact)
             } catch (e: OutOfMemoryError) {
                 null.also { main.post { message("Not enough memory for this scan. Try fewer pages.") } }
             } catch (e: Throwable) {
@@ -166,11 +177,8 @@ object ScanEngine {
         }
     }
 
-    /**
-     * Runs on [worker]. Decodes, recognises, redacts and writes one page at a time.
-     * [script] null means OCR is off: pages go into the PDF as images only.
-     */
-    private fun process(doc: DocRecord, uris: List<Uri>, script: OcrScript?, stitch: Boolean, redact: Boolean): DocRecord {
+    /** Runs on [worker]. Decodes, recognises, redacts and writes one page at a time. */
+    private fun process(doc: DocRecord, uris: List<Uri>, script: OcrScript, stitch: Boolean, redact: Boolean): DocRecord {
         val cr = app.contentResolver
         val dir = File(File(app.filesDir, PdfProvider.ROOT_PDFS), doc.id.toString()).apply { mkdirs() }
         val part = File(dir, "scan.pdf.part")
@@ -193,12 +201,11 @@ object ScanEngine {
                         skipped++
                         continue
                     }
-                    val verb = if (script != null) "Reading" else "Adding"
-                    progress(doc.id, "$verb page ${pdf.pageCount + 1} of $total…")
+                    progress(doc.id, "Reading page ${pdf.pageCount + 1} of $total…")
                     try {
-                        val page = script?.let { ocr.recognize(bitmap, it) }
-                        var pageWords = page?.words.orEmpty()
-                        var text = page?.text?.trim().orEmpty()
+                        val page = recognizerForTests?.invoke(bitmap, script) ?: ocr.recognize(bitmap, script)
+                        var pageWords = page.words
+                        var text = page.text.trim()
                         if (redact) {
                             val hits = Pii.sensitiveWords(pageWords)
                             Images.blackOut(bitmap, hits.map { pageWords[it].box })
@@ -313,6 +320,41 @@ object ScanEngine {
                         },
                     )
                 }.onFailure { e -> message("Could not rename: ${e.message ?: e.javaClass.simpleName}") }
+            }
+        }
+        return true
+    }
+
+    // Delete
+
+    /**
+     * Deletes a saved document from the library: its PDF folder in app storage and its database row.
+     * With [withDownloads], also the copies this app saved in Downloads/ShunnoScan (scans from 3.1.0
+     * on; earlier scans did not record them). Runs on [worker], after any scan in progress.
+     */
+    fun delete(id: Long, withDownloads: Boolean): Boolean {
+        val doc = docs.firstOrNull { it.id == id }?.takeIf { !it.isProcessing } ?: return false
+        docs.remove(doc)
+        changed()
+        worker.execute {
+            var freed = 0L
+            doc.pdfUri?.let { PdfProvider.fileFor(app, it) }?.let { file ->
+                // Current layout: filesDir/pdfs/<id>/<name>.pdf, so the whole folder goes.
+                val folder = file.parentFile
+                val target = if (folder?.name == doc.id.toString()) folder else file
+                freed += target.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+                target.deleteRecursively()
+            }
+            val kept = if (withDownloads) doc.exports.count { !Exports.delete(app, it) } else 0
+            runCatching { store.delete(doc.id) }
+            main.post {
+                val size = if (freed >= 1 shl 20) "%.1f MB".format(Locale.US, freed / 1048576.0) else "${(freed + 1023) / 1024} KB"
+                message(
+                    when {
+                        kept > 0 -> "Deleted ${doc.title} ($size freed). $kept Downloads copy(s) were already moved or deleted."
+                        else -> "Deleted ${doc.title} ($size freed)"
+                    },
+                )
             }
         }
         return true

@@ -11,6 +11,7 @@ import com.shunnoscan.app.core.OcrScript
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -25,6 +26,10 @@ import java.io.FileNotFoundException
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AppRobolectricTest {
+
+    @After
+    fun detachScreens() = ScanEngine.detachScreensForTests()
+
 
     private fun waitForEngine() {
         repeat(200) {

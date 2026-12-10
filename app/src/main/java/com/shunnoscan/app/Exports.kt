@@ -53,5 +53,9 @@ object Exports {
         cr.update(uri, ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, base + ending) }, null, null) == 1
     }.getOrDefault(false)
 
+    /** Deletes a Downloads entry this app created. False if it is already gone or not ours. */
+    fun delete(context: Context, uri: Uri): Boolean =
+        runCatching { context.contentResolver.delete(uri, null, null) == 1 }.getOrDefault(false)
+
     private val ENDINGS = listOf("_table.csv", ".pdf", ".txt")
 }

@@ -118,13 +118,9 @@ class MainActivity : Activity(), ScanEngine.Listener {
         val ocr = engine.ocrEnabled
         ocrChip.isSelected = ocr
         ocrChip.text = if (ocr) "OCR On" else "OCR Off"
-        ocrChip.contentDescription = if (ocr) "Text recognition on" else "Text recognition off, image only PDF"
+        ocrChip.contentDescription = if (ocr) "OCR text shown on scans" else "OCR text hidden, PDFs stay searchable"
         stitchChip.isSelected = engine.stitchId
-        // Redaction finds personal data in the recognised text, so it needs OCR.
-        redactChip.isSelected = engine.redactPii && ocr
-        redactChip.isEnabled = ocr
-        redactChip.alpha = if (ocr) 1f else 0.4f
-        languageRow.alpha = if (ocr) 1f else 0.4f
+        redactChip.isSelected = engine.redactPii
         styleToggle(ocrChip, R.color.green)
         styleToggle(stitchChip, R.color.orange)
         styleToggle(redactChip, R.color.label)
@@ -178,7 +174,7 @@ class MainActivity : Activity(), ScanEngine.Listener {
             setOnClickListener {
                 engine.ocrEnabled = !engine.ocrEnabled
                 onChanged()
-                toast(if (engine.ocrEnabled) "OCR on: searchable PDF with text" else "OCR off: image only PDF, faster")
+                toast(if (engine.ocrEnabled) "OCR text shown" else "OCR text hidden. PDFs stay searchable.")
             }
         }
         stitchChip = capsule("ID Card 2-in-1 Page", filled = false, sizeSp = 13f).apply {
@@ -298,11 +294,7 @@ class MainActivity : Activity(), ScanEngine.Listener {
             val chip = capsule(script.label, filled = selected, sizeSp = 13f, textColorRes = R.color.label).apply {
                 isSelected = selected
                 contentDescription = script.label + if (selected) ", selected" else ""
-                setOnClickListener {
-                    engine.selected = script
-                    if (!engine.ocrEnabled) toast("Turn OCR on to read text in ${script.label}")
-                    onChanged()
-                }
+                setOnClickListener { engine.selected = script; onChanged() }
                 setOnLongClickListener {
                     if (script.isBuiltIn) toast("${script.label} is a built-in default language.") else confirmRemove(script)
                     true
@@ -498,6 +490,23 @@ class MainActivity : Activity(), ScanEngine.Listener {
         dialog.show()
     }
 
+    private fun confirmDelete(doc: DocRecord) {
+        val hasCopies = doc.exports.isNotEmpty()
+        val builder = AlertDialog.Builder(this)
+            .setTitle("Delete ${doc.title}?")
+            .setMessage(
+                if (hasCopies) {
+                    "Removes the scan from Shunno Scan and its copies in Downloads/ShunnoScan (PDF, text, table). This cannot be undone."
+                } else {
+                    "Removes the scan and its PDF from Shunno Scan. This cannot be undone."
+                },
+            )
+            .setPositiveButton("Delete") { _, _ -> engine.delete(doc.id, withDownloads = true) }
+            .setNegativeButton("Cancel", null)
+        if (hasCopies) builder.setNeutralButton("Keep Downloads") { _, _ -> engine.delete(doc.id, withDownloads = false) }
+        builder.show().getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(color(R.color.red))
+    }
+
     private fun confirmRemove(script: OcrScript) {
         AlertDialog.Builder(this)
             .setTitle("Remove ${script.label}?")
@@ -629,6 +638,7 @@ class MainActivity : Activity(), ScanEngine.Listener {
         private val copyBtn = capsule("Copy Text", filled = false, sizeSp = 12f, textColorRes = R.color.green)
         private val csv = capsule("Table CSV", filled = false, sizeSp = 12f)
         private val contact = capsule("Save Contact", filled = false, sizeSp = 12f, textColorRes = R.color.orange)
+        private val deleteBtn = capsule("Delete", filled = false, sizeSp = 12f, textColorRes = R.color.red)
         private var doc: DocRecord? = null
 
         init {
@@ -649,7 +659,7 @@ class MainActivity : Activity(), ScanEngine.Listener {
 
             preview.addView(previewText)
             card.addView(preview, lp(MATCH, WRAP).apply { topMargin = dp(10) })
-            for ((i, b) in listOf(renameBtn, full, copyBtn, csv, contact).withIndex()) {
+            for ((i, b) in listOf(renameBtn, full, copyBtn, csv, contact, deleteBtn).withIndex()) {
                 b.minHeight = dp(32)
                 b.setPadding(dp(12), dp(5), dp(12), dp(5))
                 b.background = pressable(color(R.color.fill), 50f)
@@ -660,6 +670,7 @@ class MainActivity : Activity(), ScanEngine.Listener {
 
             share.setOnClickListener { doc?.let(::sharePdf) }
             renameBtn.setOnClickListener { doc?.let { promptRename(it) } }
+            deleteBtn.setOnClickListener { doc?.let(::confirmDelete) }
             title.setOnClickListener { doc?.takeIf { !it.isProcessing && it.pdfUri != null }?.let { promptRename(it) } }
             full.setOnClickListener { doc?.let(::showFullText) }
             copyBtn.setOnClickListener { doc?.let { copy(it.ocrText) } }
@@ -674,21 +685,24 @@ class MainActivity : Activity(), ScanEngine.Listener {
             badge.visibility = if (!d.isProcessing && d.pdfUri != null) View.VISIBLE else View.GONE
             badge.setTextColor(color(if (d.isSearchable) R.color.green else R.color.label2))
             badge.text = buildString {
-                append(if (d.isSearchable) "✓ Searchable PDF" else "Image PDF")
+                append(if (d.isSearchable) "✓ Searchable PDF" else "No text found")
                 if (d.isIdStitch) append(" • 2-in-1 ID")
                 if (d.isRedacted) append(" • PII Redacted")
             }
             share.visibility = if (d.pdfUri != null && !d.isProcessing) View.VISIBLE else View.GONE
             progressRow.visibility = if (d.isProcessing) View.VISIBLE else View.GONE
             progressText.text = d.progress
-            val hasText = !d.isProcessing && d.ocrText.isNotBlank()
+            // OCR Off hides the text on cards only; the PDF keeps its text layer either way.
+            val hasText = !d.isProcessing && d.ocrText.isNotBlank() && engine.ocrEnabled
             preview.visibility = if (hasText) View.VISIBLE else View.GONE
             previewText.text = if (hasText) d.ocrText.take(400) else ""
-            (actions.parent as View).visibility = if (!d.isProcessing && d.pdfUri != null) View.VISIBLE else View.GONE
+            // Delete also clears entries whose PDF is missing (for example v2.x cache files).
+            (actions.parent as View).visibility = if (!d.isProcessing) View.VISIBLE else View.GONE
+            renameBtn.visibility = if (d.pdfUri != null) View.VISIBLE else View.GONE
             full.visibility = if (hasText) View.VISIBLE else View.GONE
             copyBtn.visibility = if (hasText) View.VISIBLE else View.GONE
-            csv.visibility = if (d.csvTable.isNotBlank()) View.VISIBLE else View.GONE
-            contact.visibility = if (d.phone != null || d.email != null) View.VISIBLE else View.GONE
+            csv.visibility = if (hasText && d.csvTable.isNotBlank()) View.VISIBLE else View.GONE
+            contact.visibility = if (hasText && (d.phone != null || d.email != null)) View.VISIBLE else View.GONE
         }
     }
 

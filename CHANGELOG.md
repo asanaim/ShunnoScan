@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.1.1 (2026-12-11)
+
+### Changed
+- **OCR On/Off now only shows or hides the recognised text** on the scan cards (preview, Full OCR,
+  Copy Text, Table CSV, Save Contact). Text is always recognised, so every PDF is searchable and
+  library search covers it. 3.1.0 had made OCR Off skip recognition (image only PDFs); that was
+  not the intended behaviour. Auto Redact works regardless of the switch again.
+
+### Added
+- **Delete** on each card, with confirmation: removes the scan's PDF folder from app storage, its
+  library entry and, unless "Keep Downloads" is chosen, its copies in Downloads/ShunnoScan. The
+  freed size is shown. Also clears entries whose PDF is already missing.
+
 ## 3.1.0 (2026-12-11)
 
 ### Added
